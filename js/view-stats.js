@@ -1,0 +1,320 @@
+'use strict';
+/* Statistics: scores, grouping, training load, strength and the full log. One filter row scopes every chart. */
+const StatsView = (() => {
+  const { h } = U;
+  const f = { round: null, period: 0, tab: 'scores', exercise: null };
+  const PERIODS = [{ value: 30, label: '30 d' }, { value: 90, label: '90 d' }, { value: 365, label: '1 y' }, { value: 0, label: 'All' }];
+  const C1 = 'var(--series-1)', C2 = 'var(--series-2)';
+
+  const linkWord = r => !isFinite(r) ? null : Math.abs(r) < 0.2 ? 'no clear link' : (Math.abs(r) < 0.4 ? 'weak' : Math.abs(r) < 0.6 ? 'moderate' : 'strong') + (r > 0 ? ' positive link' : ' negative link');
+
+  function view() {
+    const st = Store.state;
+    const goals = Rounds.goalRounds(st.profile);
+    if (!f.round || !Rounds.ROUNDS[f.round]) f.round = goals[st.plan.focus === 'indoor' ? 'indoor' : 'outdoor'];
+    // the two goal rounds, plus every other format that has a complete round logged
+    const shot = new Set(st.sessions.filter(s => s.kind === 'score').map(s => s.roundId));
+    const choice = Rounds.MENU.filter(m => m.group !== 'Practice').map(m => ({ group: m.group,
+      options: m.ids.filter(id => Rounds.ROUNDS[id].full && (id === goals.indoor || id === goals.outdoor || id === f.round || shot.has(id))).map(id => ({ value: id, label: Rounds.ROUNDS[id].name })) }))
+      .filter(m => m.options.length);
+    const from = f.period ? U.addDays(U.today(), -f.period) : null;
+    const tabs = { scores, groups, load, strength, log };
+    const roundScoped = f.tab === 'scores' || f.tab === 'groups';
+    return h('div', { class: 'page' },
+      UI.header('Statistics', 'Everything is computed from your own logs'),
+      UI.seg([{ value: 'scores', label: 'Scores' }, { value: 'groups', label: 'Groups' }, { value: 'load', label: 'Load' }, { value: 'strength', label: 'Strength' }, { value: 'log', label: 'Log' }],
+        f.tab, v => { f.tab = v; App.render(); }, 'tabs'),
+      h('div', { class: 'filters' },
+        roundScoped ? UI.select(choice, f.round, v => { f.round = v; App.render(); }) : null,
+        UI.seg(PERIODS, f.period, v => { f.period = v; App.render(); })),
+      tabs[f.tab](st, from));
+  }
+
+  // ---------------------------------------------------------------- scores
+
+  function scores(st, from) {
+    const r = Rounds.ROUNDS[f.round], face = Rounds.FACES[Rounds.stagesOf(r)[0].face], goal = Rounds.goalFor(st.profile, r.id);
+    const list = Stats.rounds(st, r.id, from);
+    if (!list.length) {
+      return UI.empty('🎯', `No ${r.short} rounds in this period`, 'Score a full round and the trend, distribution and fatigue analysis appear here.',
+        UI.btn('Score a round', () => ScoreView.begin({ roundId: r.id }), 'primary'));
+    }
+    const T = list.map(s => Stats.totals(s)), tot = T.map(t => t.total);
+    const n = Rounds.arrowsIn(r), outdoor = !face.compoundInner;      // "outdoor" here = the face has an X ring
+    const roll = tot.map((_, i) => U.mean(tot.slice(Math.max(0, i - 4), i + 1)));
+    const last5 = tot.slice(-5), prev5 = tot.slice(-10, -5);
+    const bestIdx = tot.indexOf(Math.max(...tot));
+    const chance = goal ? Stats.goalChance(tot.slice(-8), goal) : NaN;
+    const dateTicks = Charts.spreadTicks(list.length, i => U.fmtDate(list[i].date), 4);
+    const tipDate = i => U.fmtDate(list[i].date, { day: 'numeric', month: 'short', year: '2-digit' }) + (list[i].competition ? ' · competition' : '');
+    const out = [];
+
+    out.push(UI.tiles(
+      UI.tile('Rounds', String(list.length)),
+      UI.tile('Best', String(tot[bestIdx]), U.fmtDate(list[bestIdx].date)),
+      UI.tile('Average', U.fmt(U.mean(tot), 1), tot.length > 1 ? `spread σ ${U.fmt(U.sd(tot), 1)}` : null),
+      UI.tile('Last 5 rounds', U.fmt(U.mean(last5), 1), prev5.length >= 3 ? `${U.signed(U.mean(last5) - U.mean(prev5), 1)} vs the 5 before` : null),
+      goal ? UI.tile(`To ${goal}`, U.mean(last5) >= goal ? 'Reached' : `${U.fmt(goal - U.mean(last5), 1)} pts`, 'from your last-5 average') : null,
+      goal ? UI.tile(`Chance of ${goal}`, isFinite(chance) ? (chance < 0.005 ? '< 1%' : U.pct(chance)) : '–', 'per round, from recent spread') : null,
+      UI.tile(outdoor ? '10s per round' : '10s per round', U.fmt(U.mean(T.map(t => t.tens)), 1), U.pct(U.sum(T.map(t => t.tens)) / (n * T.length)) + ' of arrows'),
+      outdoor ? UI.tile('X per round', U.fmt(U.mean(T.map(t => t.xs)), 1), U.pct(U.sum(T.map(t => t.xs)) / (n * T.length)) + ' of arrows')
+        : UI.tile('9s per round', U.fmt(U.mean(T.map(t => t.nines)), 1), `${U.fmt(U.mean(T.map(t => n - t.tens - t.nines)), 1)} below 9`)));
+
+    out.push(Charts.card('Round scores', goal ? `${r.name} · goal ${goal}` : r.name,
+      [Charts.legend([{ name: 'Round score', color: C1 }, { name: '5-round average', color: C2 }]),
+        Charts.line({ series: [{ name: 'Round score', color: C1, points: tot.map((y, x) => ({ x, y })) }, { name: '5-round average', color: C2, points: roll.map((y, x) => ({ x, y })), dots: false }],
+          refs: goal ? [{ y: goal, label: `Goal ${goal}` }] : [], ticks: dateTicks, tipTitle: tipDate, digits: 1, height: 200 })],
+      { head: ['Date', 'Score', '10s', outdoor ? 'X' : '9s', '5-avg'], rows: list.map((s, i) => [U.fmtDate(s.date), tot[i], T[i].tens, outdoor ? T[i].xs : T[i].nines, U.fmt(roll[i], 1)]).reverse() }));
+
+    out.push(Charts.card('Share of 10s', 'Per round, percent of arrows',
+      Charts.line({ series: [{ name: '10s', color: C1, points: T.map((t, x) => ({ x, y: t.tens / t.n * 100 })) }], ticks: dateTicks, tipTitle: tipDate, yFmt: v => U.fmt(v) + '%', height: 160 }),
+      { head: ['Date', '10s', 'Share'], rows: list.map((s, i) => [U.fmtDate(s.date), T[i].tens, U.pct(T[i].tens / T[i].n)]).reverse() }));
+
+    const prof = Stats.endProfile(list);
+    const arrowAvg = U.sum(tot) / (n * tot.length);
+    const halfDiff = U.mean(T.map(t => t.secondHalf - t.firstHalf));
+    out.push(Charts.card('Average arrow by end', 'Across all rounds — shows warm-up effects and fatigue',
+      [Charts.line({ series: [{ name: 'Arrow average', color: C1, points: prof.map(p => ({ x: p.end, y: p.avg })) }], refs: [{ y: arrowAvg, label: `Overall ${U.fmt(arrowAvg, 2)}` }],
+        ticks: Charts.spreadTicks(prof.length, i => String(i + 1), 6).map(k => ({ ...k, x: k.x + 1, anchor: 'middle' })), tipTitle: x => `End ${x}`, digits: 2, height: 170 }),
+        UI.rows([
+          ['First vs second half', `${U.fmt(U.mean(T.map(t => t.firstHalf)), 1)} / ${U.fmt(U.mean(T.map(t => t.secondHalf)), 1)}`, `${U.signed(halfDiff, 1)} in the second half`],
+          ['End-to-end consistency', `σ ${U.fmt(U.mean(T.map(t => t.endSd).filter(isFinite)), 2)} pts`, 'average spread of end scores'],
+          ['Best end ever', U.fmt(Math.max(...T.map(t => t.bestEnd).filter(isFinite)))],
+        ])],
+      { head: ['End', 'Arrow average', 'Rounds'], rows: prof.map(p => [p.end, U.fmt(p.avg, 2), p.n]) }));
+
+    const rd = Stats.ringDist(list);
+    const order = Rounds.keypadValues(face).map(v => v.label);
+    out.push(Charts.card('Arrow values', `${U.fmt(rd.n)} arrows`,
+      Charts.hbars(order.filter(k => rd.dist[k]).map(k => ({ label: k, chip: Rounds.ringClass(k === 'X' ? 10 : k === 'M' ? 0 : +k), value: rd.dist[k], display: `${U.fmt(rd.dist[k])} · ${U.pct(rd.dist[k] / rd.n, 1)}` })))));
+
+    if (tot.length >= 4) {
+      const bw = r.max >= 700 ? 5 : 3;
+      const lo = Math.floor(Math.min(...tot) / bw) * bw, hi = Math.floor(Math.max(...tot) / bw) * bw;
+      const bins = [];
+      for (let b = lo; b <= hi; b += bw) bins.push({ label: String(b), value: tot.filter(v => v >= b && v < b + bw).length, tip: `${b}–${b + bw - 1}` });
+      out.push(Charts.card('Score distribution', `Rounds per ${bw}-point band`,
+        Charts.bars({ data: bins, name: 'Rounds', maxTicks: 6 }), { head: ['Band', 'Rounds'], rows: bins.map(b => [b.tip, b.value]) }));
+    }
+
+    // context: competition, wind, weekday, ratings
+    const ctx = [];
+    const comp = list.filter(s => s.competition), train = list.filter(s => !s.competition);
+    const avgOf = l => U.mean(l.map(s => Stats.totals(s).total));
+    const nRounds = l => `${l.length} round${l.length === 1 ? '' : 's'}`;
+    if (comp.length && train.length) {
+      ctx.push(['Training', U.fmt(avgOf(train), 1), nRounds(train)]);
+      ctx.push(['Competition', U.fmt(avgOf(comp), 1), `${nRounds(comp)} · ${U.signed(avgOf(comp) - avgOf(train), 1)} vs training`]);
+    }
+    if (r.env === 'outdoor') {
+      ScoreView.WIND.forEach((w, i) => { const l = list.filter(s => (s.wind || 0) === i); if (l.length) ctx.push([`Wind: ${w.toLowerCase()}`, U.fmt(avgOf(l), 1), nRounds(l)]); });
+    }
+    // equipment only becomes a row once rounds were shot with more than one bow or arrow set
+    [['arrowsId', Gear.arrows, 'Arrows'], ['bowId', Gear.bow, 'Bow']].forEach(([key, find, word]) => {
+      const ids = [...new Set(list.map(s => s[key]).filter(Boolean))];
+      if (ids.length > 1) ids.forEach(id => { const l = list.filter(s => s[key] === id), item = find(st, id); ctx.push([`${word}: ${item ? item.name : 'removed'}`, U.fmt(avgOf(l), 1), nRounds(l)]); });
+    });
+    U.DAYS_LONG.forEach((d, i) => { const l = list.filter(s => U.weekday(s.date) === i); if (l.length >= 2) ctx.push([d, U.fmt(avgOf(l), 1), nRounds(l)]); });
+    if (ctx.length) out.push(Charts.card('Average score by situation', null, UI.rows(ctx)));
+
+    const pairs = [];
+    const link = (name, pick) => {
+      const xs = [], ys = [];
+      list.forEach((s, i) => { const v = pick(s); if (v != null && isFinite(v)) { xs.push(v); ys.push(tot[i]); } });
+      const c = U.corr(xs, ys);
+      if (isFinite(c)) pairs.push([name, `r = ${U.signed(c, 2)}`, `${linkWord(c)} · ${xs.length} rounds`]);
+    };
+    link('Shot feel', s => s.feel); link('Focus', s => s.focus); link('Effort (RPE)', s => s.rpe);
+    link('Arrows in the 7 days before', s => U.sum(st.sessions.filter(o => o.date < s.date && o.date >= U.addDays(s.date, -7)).map(Stats.arrowCount)));
+    if (pairs.length) out.push(Charts.card('What goes with a good score', 'Correlation with the round score. A link is a hint, not proof.', UI.rows(pairs)));
+    return out;
+  }
+
+  // ---------------------------------------------------------------- groups
+
+  function groups(st, from) {
+    const r = Rounds.ROUNDS[f.round];
+    if (r.stages) {
+      return UI.empty('🔬', 'This round has several distances', `Groups in centimetres cannot be pooled across ${r.stages.map(x => x.distance).join(', ')} m. Open a ${r.short} session to see the group at each distance, or pick a single-distance round above.`);
+    }
+    const face = Rounds.FACES[r.face], goal = Rounds.goalFor(st.profile, r.id);
+    const dia = Gear.dia(st, r.env);
+    const list = Stats.scoredLike(st, r.id, from).filter(s => Stats.totals(s).plotted >= 6);
+    if (!list.length) {
+      return UI.empty('🔬', 'No plotted arrows in this period', 'Plot your arrows on the target while scoring. Group size, centre, shape and the precision you need for your goal appear here.',
+        UI.btn('Score a round', () => ScoreView.begin({ roundId: r.id }), 'primary'));
+    }
+    const n = Rounds.arrowsIn(r);
+    const recent = list.slice(-8);
+    const arrows = recent.flatMap(s => Stats.flat(s)).filter(a => a.px != null);
+    const g = Stats.group(arrows);
+    const per = list.map(s => ({ s, g: Stats.group(Stats.flat(s)) })).filter(x => x.g && x.g.n >= 12);
+    const pool = key => { let num = 0, den = 0; per.forEach(x => { num += x.g[key] ** 2 * (x.g.n - 1); den += x.g.n - 1; }); return den ? Math.sqrt(num / den) : NaN; };
+    const sigma = pool('sigma'), sx = pool('sx'), sy = pool('sy');
+    const mr = Stats.mrad(sigma, r.distance);
+    const need = goal ? Stats.sigmaForAvg(face, goal / n, dia) : NaN, needMr = Stats.mrad(need, r.distance);
+    const modelScore = Stats.model(face, sigma, dia).mean * n;
+    const ratio = sy / sx;
+    const shape = !isFinite(ratio) ? null
+      : ratio > 1.2 ? ['Taller than wide', 'Vertical errors dominate. Usual suspects: changing anchor or peep alignment, uneven pressure into the wall, a dropping bow arm, and at 50 m differences in arrow speed.']
+      : ratio < 0.83 ? ['Wider than tall', 'Horizontal errors dominate. Usual suspects: bow-hand torque, the bubble not level, pulling sideways through the release, and outdoors the wind.']
+      : ['Round group', 'Horizontal and vertical errors are balanced, so precision is limited by how steady the whole shot is rather than by one specific fault.'];
+    const lost = per.filter(x => Stats.totals(x.s).complete && Rounds.ROUNDS[x.s.roundId].full).map(x => Stats.centredScore(x.s).total - Stats.totals(x.s).total);
+    const goals = Rounds.goalRounds(st.profile);
+    const other = Rounds.ROUNDS[r.env === 'indoor' ? goals.outdoor : goals.indoor];      // the goal round of the other season
+    const otherScore = Stats.model(Rounds.FACES[other.face], mr * other.distance / 10, Gear.dia(st, other.env)).mean * Rounds.arrowsIn(other);
+    const out = [];
+
+    out.push(Charts.card('Where your arrows land', `Last ${recent.length} plotted session${recent.length > 1 ? 's' : ''} · ${g ? g.n : 0} arrows · cross = centre, ellipse = 2σ`,
+      [h('div', { class: 'target-wrap' }, Target.render(face, { arrows: arrows.map(a => ({ ...a, dim: true })), dia, group: g, zoom: g && g.r95 + g.offset < Rounds.ringWidth(face) * 3 ? 'gold' : 'full' })),
+        g ? UI.rows([
+          ['Centre of all arrows', `${U.fmt(g.offset, 1)} cm`, g.offset > sigma * 0.2 ? `towards ${g.clock} o’clock — ${U.fmt(Math.abs(g.mx), 1)} cm ${g.mx >= 0 ? 'right' : 'left'}, ${U.fmt(Math.abs(g.my), 1)} cm ${g.my >= 0 ? 'high' : 'low'}` : 'well centred'],
+          lost.length ? ['Points lost to off-centre groups', `${U.fmt(U.mean(lost), 1)} per round`, 'what the same groups would have scored if centred'] : null,
+        ]) : null]));
+
+    out.push(UI.tiles(
+      UI.tile('Precision', isFinite(mr) ? `${U.fmt(mr, 2)} mrad` : '–', isFinite(sigma) ? `σ ${U.fmt(sigma, 1)} cm at ${r.distance} m` : 'needs 12+ plotted arrows in a session'),
+      goal ? UI.tile(`Needed for ${goal}`, `${U.fmt(needMr, 2)} mrad`, `σ ${U.fmt(need, 1)} cm, centred`) : null,
+      UI.tile('Model score', U.fmt(modelScore), 'your precision, perfectly centred'),
+      UI.tile(`Same precision on ${other.short}`, U.fmt(otherScore), other.env === 'outdoor' ? 'in calm conditions' : 'model estimate'),
+      UI.tile('Width × height', isFinite(sx) ? `${U.fmt(sx, 1)} × ${U.fmt(sy, 1)} cm` : '–', 'σ horizontal × vertical'),
+      g ? UI.tile('Half of arrows within', `${U.fmt(g.cep, 1)} cm`, `95% within ${U.fmt(g.r95, 1)} cm of the centre`) : null));
+
+    if (shape) out.push(h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, `Group shape: ${shape[0]}`), h('p', { class: 'sub' }, `Height is ${U.fmt(ratio * 100)}% of width`)), h('p', { class: 'body-text' }, shape[1])));
+
+    if (per.length > 1) {
+      out.push(Charts.card('Precision per session', 'Milliradians — lower is better',
+        Charts.line({ series: [{ name: 'Precision', color: C1, points: per.map((x, i) => ({ x: i, y: Stats.mrad(x.g.sigma, x.s.distance) })) }],
+          refs: goal ? [{ y: needMr, label: `Needed for ${goal}: ${U.fmt(needMr, 2)}` }] : [], ticks: Charts.spreadTicks(per.length, i => U.fmtDate(per[i].s.date), 4),
+          tipTitle: i => `${U.fmtDate(per[i].s.date)} · ${per[i].g.n} arrows`, digits: 2, height: 180 }),
+        { head: ['Date', 'mrad', 'σ cm', 'Arrows'], rows: per.map(x => [U.fmtDate(x.s.date), U.fmt(Stats.mrad(x.g.sigma, x.s.distance), 2), U.fmt(x.g.sigma, 2), x.g.n]).reverse() }));
+    }
+
+    const drift = Stats.driftProfile(list);
+    if (drift.length > 2) {
+      out.push(Charts.card('Drift during a round', 'Group centre per end, relative to the session centre (cm)',
+        [Charts.legend([{ name: 'Left (−) / right (+)', color: C1 }, { name: 'Low (−) / high (+)', color: C2 }]),
+          Charts.line({ series: [{ name: 'Horizontal', color: C1, points: drift.map(d => ({ x: d.end, y: d.x })) }, { name: 'Vertical', color: C2, points: drift.map(d => ({ x: d.end, y: d.y })) }],
+            refs: [{ y: 0, label: 'Session centre' }], ticks: Charts.spreadTicks(drift.length, i => String(i + 1), 6).map(k => ({ ...k, x: k.x + 1, anchor: 'middle' })),
+            tipTitle: x => `End ${x}`, digits: 2, height: 180 })],
+        { head: ['End', 'Horizontal cm', 'Vertical cm'], rows: drift.map(d => [d.end, U.signed(d.x, 2), U.signed(d.y, 2)]) }));
+    }
+
+    const curve = [];
+    for (let m = 0.35; m <= 0.901; m += 0.05) curve.push({ x: +m.toFixed(2), y: Stats.model(face, m * r.distance / 10, dia).mean * n });
+    out.push(Charts.card('What precision is worth', `Expected ${r.short} score for a centred group`,
+      [Charts.legend([{ name: 'Model', color: C1 }, isFinite(mr) ? { name: 'You', color: C2 } : null].filter(Boolean)),
+        Charts.line({ series: [{ name: 'Model', color: C1, points: curve, dots: false }, isFinite(mr) && mr >= 0.35 && mr <= 0.9 ? { name: 'You', color: C2, points: [{ x: +mr.toFixed(2), y: modelScore }], dotsOnly: true } : { name: 'You', color: C2, points: [] }],
+          refs: goal ? [{ y: goal, label: `Goal ${goal}` }] : [], ticks: [0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map(x => ({ x, label: x.toFixed(1) })), tipTitle: x => `${U.fmt(x, 2)} mrad`, digits: 1, height: 190 }),
+        h('p', { class: 'field-hint' }, `Precision in mrad (σ of the group ÷ distance). 0.50 mrad is σ ${U.fmt(0.5 * r.distance / 10, 1)} cm at ${r.distance} m.`)],
+      { head: ['mrad', `σ cm at ${r.distance} m`, 'Expected score'], rows: curve.map(p => [U.fmt(p.x, 2), U.fmt(p.x * r.distance / 10, 2), U.fmt(p.y, 1)]) }));
+    return out;
+  }
+
+  // ---------------------------------------------------------------- load
+
+  function load(st, from) {
+    if (!st.sessions.length && !st.strength.length) return UI.empty('📈', 'No training logged yet', 'Arrow volume, weekly load and your training calendar appear here.');
+    const weeks = Stats.weekly(st, 16);
+    const cur = weeks[weeks.length - 1], prev4 = weeks.slice(-5, -1);
+    const inP = x => !from || x.date >= from;
+    const sess = st.sessions.filter(inP), str = st.strength.filter(inP);
+    const arrows = U.sum(sess.map(Stats.arrowCount));
+    const minutes = U.sum(sess.map(s => Stats.minutesOf(s, false))) + U.sum(str.map(g => Stats.minutesOf(g, true)));
+    const tonnes = U.sum(sess.map(s => Stats.tonnageKg(s, st))) / 1000;
+    const ac = Stats.acwr(st), sk = Stats.streaks(st);
+    const acText = !isFinite(ac.ratio) ? 'needs 4 weeks of logs' : ac.ratio < 0.8 ? 'below your usual load' : ac.ratio <= 1.3 ? 'steady — the sweet spot' : ac.ratio <= 1.5 ? 'sharp increase' : 'spike — consider easing off';
+    const target = Plans.weekProgress(cur.week, st).wp.targets.arrows;
+    const weekTicks = Charts.spreadTicks(weeks.length, i => U.fmtDate(weeks[i].week), 4);
+    const out = [];
+
+    out.push(UI.tiles(
+      UI.tile('Arrows this week', U.fmt(cur.arrows), target ? `plan: ${U.fmt(target)}` : null),
+      UI.tile('4-week average', U.fmt(U.mean(prev4.map(w => w.arrows))), 'arrows per week'),
+      UI.tile('Arrows in period', U.fmt(arrows), `${sess.length} shooting sessions`),
+      UI.tile('Training time', `${U.fmt(minutes / 60, 1)} h`, `${str.length} strength sessions`),
+      UI.tile('Draw weight pulled', `${U.fmt(tonnes, 1)} t`, 'peak draw weight × every arrow'),
+      UI.tile('Load ratio (7 d : 28 d)', U.fmt(ac.ratio, 2), acText),
+      UI.tile('Week streak', `${sk.week} wk`, `best ${sk.bestWeek} · 3+ training days`),
+      UI.tile('Training days', String(sk.activeDays), `${sk.thisWeekDays} this week`)));
+
+    out.push(Charts.card('Arrows per week', 'Last 16 weeks, scored and unscored · running week lighter',
+      Charts.bars({ data: weeks.map(w => ({ label: U.fmtDate(w.week), value: w.arrows, tip: `Week of ${U.fmtDate(w.week)}` })), ticks: weekTicks, name: 'Arrows', partial: weeks.length - 1 }),
+      { head: ['Week of', 'Arrows', 'Sessions', 'Tonnes'], rows: weeks.map(w => [U.fmtDate(w.week), U.fmt(w.arrows), w.shoot, U.fmt(w.tonnageKg / 1000, 2)]).reverse() }));
+
+    out.push(Charts.card('Weekly training load', 'Effort (RPE) × minutes, shooting and strength · running week lighter',
+      Charts.bars({ data: weeks.map(w => ({ label: U.fmtDate(w.week), value: Math.round(w.load), tip: `Week of ${U.fmtDate(w.week)}` })), ticks: weekTicks, name: 'Load (AU)', partial: weeks.length - 1 }),
+      { head: ['Week of', 'Load', 'Minutes', 'Strength'], rows: weeks.map(w => [U.fmtDate(w.week), U.fmt(w.load), U.fmt(w.minutes), w.strength]).reverse() }));
+
+    out.push(Charts.card('Training calendar', 'Arrows per day, last 26 weeks', Charts.calendar(Stats.dailyArrows(st), 26)));
+
+    const mix = {};
+    sess.forEach(s => { const k = s.kind === 'score' ? 'Scoring rounds' : (s.title || 'Practice'); mix[k] = (mix[k] || 0) + Stats.arrowCount(s); });
+    const mixRows = Object.entries(mix).sort((a, b) => b[1] - a[1]);
+    if (mixRows.length) out.push(Charts.card('Training mix', 'Arrows by session type', Charts.hbars(mixRows.map(([k, v]) => ({ label: k, value: v, display: `${U.fmt(v)} · ${U.pct(v / arrows)}` })), { wide: true })));
+
+    const feel = weeks.map((w, i) => { const l = st.sessions.filter(s => U.weekStart(s.date) === w.week && s.feel); return l.length ? { x: i, y: U.mean(l.map(s => s.feel)) } : null; }).filter(Boolean);
+    if (feel.length > 2) out.push(Charts.card('Shot feel', 'Weekly average of your 1–5 rating',
+      Charts.line({ series: [{ name: 'Shot feel', color: C1, points: feel }], ticks: weekTicks, tipTitle: i => `Week of ${U.fmtDate(weeks[i].week)}`, yMin: 1, yMax: 5, digits: 1, height: 150 })));
+    return out;
+  }
+
+  // ---------------------------------------------------------------- strength
+
+  function strength(st, from) {
+    const logs = st.strength.filter(g => !from || g.date >= from).sort(Stats.byDate);
+    if (!logs.length) return UI.empty('💪', 'No strength sessions in this period', 'Log workouts from the plan and your volume and progression per exercise appear here.',
+      UI.btn('Start a workout', () => PlanView.freeWorkoutSheet(), 'primary'));
+    const weeks = Stats.weekly(st, 16);
+    const span = Math.max(1, U.dayDiff(logs[0].date, U.today()) / 7);
+    const sets = U.sum(logs.map(g => U.sum(g.entries.map(e => e.sets.filter(x => x.done).length))));
+    const out = [];
+    out.push(UI.tiles(
+      UI.tile('Sessions', String(logs.length), `${U.fmt(logs.length / span, 1)} per week`),
+      UI.tile('Volume lifted', `${U.fmt(U.sum(logs.map(Stats.liftVolume)) / 1000, 1)} t`, 'weight × reps'),
+      UI.tile('Sets done', U.fmt(sets)),
+      UI.tile('Isometric hold time', `${U.fmt(U.sum(logs.map(Stats.holdSeconds)) / 60)} min`, 'planks and bow-specific holds')));
+
+    out.push(Charts.card('Volume lifted per week', 'Kilograms × repetitions, last 16 weeks · running week lighter',
+      Charts.bars({ data: weeks.map(w => ({ label: U.fmtDate(w.week), value: Math.round(w.liftKg), tip: `Week of ${U.fmtDate(w.week)}` })), ticks: Charts.spreadTicks(weeks.length, i => U.fmtDate(weeks[i].week), 4), name: 'kg', partial: weeks.length - 1 }),
+      { head: ['Week of', 'kg lifted', 'Sessions'], rows: weeks.map(w => [U.fmtDate(w.week), U.fmt(w.liftKg), w.strength]).reverse() }));
+
+    const exs = {};
+    logs.forEach(g => g.entries.forEach(e => { const top = Math.max(0, ...e.sets.filter(x => x.done && x.kg).map(x => x.kg)); if (top > 0) (exs[e.exId] = exs[e.exId] || { name: e.name, pts: [] }).pts.push({ date: g.date, kg: top }); }));
+    const ids = Object.keys(exs);
+    if (ids.length) {
+      if (!exs[f.exercise]) f.exercise = ids[0];
+      const ex = exs[f.exercise];
+      out.push(Charts.card('Progression', 'Heaviest set per session',
+        [UI.select(ids.map(id => ({ value: id, label: exs[id].name })), f.exercise, v => { f.exercise = v; App.render(); }),
+          Charts.line({ series: [{ name: ex.name, color: C1, points: ex.pts.map((p, x) => ({ x, y: p.kg })) }], ticks: Charts.spreadTicks(ex.pts.length, i => U.fmtDate(ex.pts[i].date), 4),
+            tipTitle: i => U.fmtDate(ex.pts[i].date), yFmt: v => U.fmt(v, v % 1 ? 1 : 0) + ' kg', height: 170 })],
+        { head: ['Date', 'Top set (kg)'], rows: ex.pts.map(p => [U.fmtDate(p.date), p.kg]).reverse() }));
+    }
+    const split = {};
+    logs.forEach(g => { split[g.title] = (split[g.title] || 0) + 1; });
+    out.push(Charts.card('Workout split', 'Sessions per workout', Charts.hbars(Object.entries(split).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: v, display: String(v) })), { wide: true })));
+    return out;
+  }
+
+  // ---------------------------------------------------------------- log
+
+  function strengthRow(g) {
+    const xp = Rewards.xp(Store.state).perLog[g.id] || 0;
+    return h('button', { class: 'list-row', type: 'button', onclick: () => PlanView.strengthSheet(g) },
+      h('span', { class: 'list-icon' }, '💪'),
+      h('span', { class: 'grow' }, h('b', null, g.title), h('small', null, `${U.fmtDate(g.date)} · ${g.durationMin || '–'} min`)),
+      h('span', { class: 'list-value' }, h('b', null, String(U.sum(g.entries.map(e => e.sets.filter(x => x.done).length)))), h('small', null, `sets · +${xp} XP`)));
+  }
+
+  function log(st, from) {
+    const all = [...st.sessions.map(s => ({ date: s.date, time: s.time, s })), ...st.strength.map(g => ({ date: g.date, time: 'zz', g }))]
+      .filter(x => !from || x.date >= from).sort(Stats.byDate).reverse();
+    if (!all.length) return UI.empty('🗒️', 'Nothing logged in this period', 'Every scoring session, practice and workout is listed here.');
+    const shown = all.slice(0, 150);
+    return h('section', { class: 'card flush' }, shown.map(x => x.s ? ScoreView.sessionRow(x.s) : strengthRow(x.g)),
+      all.length > shown.length ? h('p', { class: 'muted pad' }, `Showing the latest ${shown.length} of ${all.length} entries.`) : null);
+  }
+
+  return { view, strengthRow };
+})();
