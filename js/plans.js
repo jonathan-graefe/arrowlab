@@ -13,9 +13,9 @@ const Plans = (() => {
   };
   /** How much a competition matters, and what the plan does about it. */
   const PRIORITY = {
-    A: { name: 'Main goal', icon: '🏆', text: 'The plan peaks here: three sharper pre-competition weeks, a light competition week and an easy week afterwards.' },
-    B: { name: 'Important', icon: '🥈', text: 'A lighter week with a sharpening session before it, but no full taper.' },
-    C: { name: 'Training competition', icon: '🎯', text: 'Shot out of full training. It takes the place of one session that week and nothing else changes.' },
+    A: { name: 'Main goal', icon: 'trophy', text: 'The plan peaks here: three sharper pre-competition weeks, a light competition week and an easy week afterwards.' },
+    B: { name: 'Important', icon: 'medal', text: 'A lighter week with a sharpening session before it, but no full taper.' },
+    C: { name: 'Training competition', icon: 'flag', text: 'Shot out of full training. It takes the place of one session that week and nothing else changes.' },
   };
   const WAVE = [0.9, 1.0, 1.1, 0.7];
   const WAVE_NAME = ['Load week 1', 'Load week 2', 'Peak week', 'Easy week'];
@@ -40,18 +40,18 @@ const Plans = (() => {
   /** Shooting session library. Each returns its blocks for the given context. */
   const SHOOT = {
     technique: {
-      title: 'Technique & shot process', icon: '🧭',
+      title: 'Technique & shot process', icon: 'crosshair',
       focus: 'One cue, many clean repetitions. Hits do not matter today.',
       blocks: c => [
         { t: 'Warm-up', n: 0, d: '5 min shoulder mobility and band draws, then two controlled let-downs with the bow.' },
         { t: 'Blank bale, 5 m, no face', n: c.n(30), d: 'One cue per end (bow hand, back tension, follow-through). Soft eyes or eyes closed. Every release a surprise.' },
         { t: 'Shot rhythm', n: c.n(24), d: 'Still at the bale. Same rhythm every time: draw – anchor – settle – aim – execute, 5–7 s at full draw. Let down every shot that runs long.' },
         { t: `Bridge to ${c.dist} m`, n: c.n(36), d: 'Process score only: tick each shot that ran exactly as planned, wherever it landed. Aim for 8 ticks out of 10.' },
-        { t: 'Close', n: 0, d: 'Write down the one cue that worked best today.' },
+        { t: 'Wrap-up', n: 0, d: 'Write down the one cue that worked best today.' },
       ],
     },
     volume: {
-      title: 'Volume & shooting endurance', icon: '🧱',
+      title: 'Volume & shooting endurance', icon: 'layers',
       focus: 'Build the capacity to shoot the last end as well as the first.',
       blocks: c => [
         { t: 'Warm-up', n: 12, d: 'Mobility, band, then two easy ends.' },
@@ -60,7 +60,7 @@ const Plans = (() => {
       ],
     },
     precision: {
-      title: 'Precision & aiming', icon: '🔬',
+      title: 'Precision & aiming', icon: 'scope',
       focus: 'Shrink the group: steadier hold, smaller target, honest feedback.',
       blocks: c => [
         { t: 'Warm-up', n: 12, d: 'Mobility, band, two easy ends.' },
@@ -71,7 +71,7 @@ const Plans = (() => {
       ],
     },
     scoring: {
-      title: 'Scoring round', icon: '🎯', scored: true,
+      title: 'Scoring round', icon: 'card', scored: true,
       focus: 'A full round with your complete routine on every single arrow.',
       blocks: c => [
         { t: 'Warm-up', n: 2 * c.per, d: 'Exactly as at a competition: two practice ends, then stop.' },
@@ -81,7 +81,7 @@ const Plans = (() => {
       ],
     },
     simulation: {
-      title: 'Competition simulation', icon: '🏟️', scored: true, half: true,
+      title: 'Competition simulation', icon: 'stadium', scored: true, half: true,
       focus: 'Rehearse the whole competition day: timing, breaks, matches, shoot-off.',
       blocks: c => [
         { t: 'Competition warm-up', n: 2 * c.per, d: 'Two practice ends, no more — as on the day.' },
@@ -91,7 +91,7 @@ const Plans = (() => {
       ],
     },
     pressure: {
-      title: 'Pressure games', icon: '⚡',
+      title: 'Pressure games', icon: 'bolt',
       focus: 'Make every arrow matter, so competition feels familiar.',
       blocks: c => [
         { t: 'Warm-up', n: 12, d: 'Mobility, band, two easy ends.' },
@@ -101,7 +101,7 @@ const Plans = (() => {
       ],
     },
     far: {
-      title: 'Over-distance & wind', icon: '🌬️',
+      title: 'Over-distance & wind', icon: 'wind',
       focus: 'Longer flight magnifies every execution error. Afterwards 50 m feels short.',
       blocks: c => [
         { t: 'Warm-up', n: 12, d: 'Mobility, band, two easy ends at 50 m.' },
@@ -111,7 +111,7 @@ const Plans = (() => {
       ],
     },
     sharpen: {
-      title: 'Sharpening', icon: '✨',
+      title: 'Sharpening', icon: 'feather',
       focus: 'Short and crisp. Leave the range while it feels good.',
       blocks: c => [
         { t: 'Warm-up', n: 2 * c.per, d: 'Competition warm-up.' },
@@ -145,11 +145,11 @@ const Plans = (() => {
   };
 
   const WORKOUTS = {
-    A: { id: 'A', title: 'Pull & shoulder blades', icon: '💪', minutes: 45, list: ['row', 'pulldown', 'facepull', 'revfly', 'extrot', 'plank'],
+    A: { id: 'A', title: 'Pull & shoulder blades', icon: 'dumbbell', minutes: 45, list: ['row', 'pulldown', 'facepull', 'revfly', 'extrot', 'plank'],
       focus: 'The back muscles that draw and hold the bow, plus rotator-cuff care.' },
-    B: { id: 'B', title: 'Stability, legs & push', icon: '🦵', minutes: 45, list: ['squat', 'rdl', 'pushup', 'ohp', 'pallof', 'sideplank'],
+    B: { id: 'B', title: 'Stability, legs & push', icon: 'dumbbell', minutes: 45, list: ['squat', 'rdl', 'pushup', 'ohp', 'pallof', 'sideplank'],
       focus: 'A quiet stance and a balanced shoulder: legs, trunk and the pushing side.' },
-    C: { id: 'C', title: 'Bow-specific holds', icon: '🏹', minutes: 35, list: ['banddraw', 'slowdraw', 'bowhold', 'aimhold', 'ytw', 'deadbug'],
+    C: { id: 'C', title: 'Bow-specific holds', icon: 'bow', minutes: 35, list: ['banddraw', 'slowdraw', 'bowhold', 'aimhold', 'ytw', 'deadbug'],
       focus: 'Isometric holding endurance in the shooting position.' },
   };
 
@@ -206,7 +206,7 @@ const Plans = (() => {
     const indoor = round.env === 'indoor';
     return {
       indoor, round, dist: round.distance, per: round.perEnd, roundArrows: round.ends * round.perEnd, roundName: round.name,
-      endTime: `${round.endSec / 60} min`,
+      endTime: `${round.perEnd * (Store.state.timers.perArrow === 30 ? 30 : 40)} s`,
       n: base => round6(base * mult, 6),
     };
   }

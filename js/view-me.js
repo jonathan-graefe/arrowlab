@@ -6,7 +6,7 @@ const MeView = (() => {
   function badgeSheet(b) {
     const val = b.flag ? (b.earned ? 'Done' : 'Not yet') : !isFinite(b.value) ? '–' : `${U.fmt(b.value, b.digits || 0)}${b.unit || ''}`;
     UI.sheet({
-      title: `${b.icon} ${b.name}`,
+      title: b.name,
       body: [
         h('p', { class: 'lead' }, b.desc),
         UI.rows([
@@ -25,8 +25,8 @@ const MeView = (() => {
     return Object.entries(groups).map(([name, items]) => h('div', { class: 'badge-group' },
       h('h4', null, name, h('span', { class: 'muted' }, ` ${items.filter(b => b.earned).length}/${items.length}`)),
       h('div', { class: 'badge-grid' }, items.map(b => h('button', { class: 'badge' + (b.earned ? ' earned' : ''), type: 'button', onclick: () => badgeSheet(b) },
-        h('span', { class: 'badge-icon' }, b.icon), h('span', { class: 'badge-name' }, b.name),
-        b.earned ? h('span', { class: 'badge-state' }, '✓ earned') : UI.progress(b.progress, 1, 'thin'))))));
+        h('span', { class: 'badge-icon' }, UI.icon(b.icon)), h('span', { class: 'badge-name' }, b.name),
+        b.earned ? h('span', { class: 'badge-state' }, 'Earned') : UI.progress(b.progress, 1, 'thin'))))));
   }
 
   function applyTheme() {
@@ -65,7 +65,7 @@ const MeView = (() => {
     const file = h('input', { type: 'file', accept: 'application/json,.json', style: { display: 'none' }, onchange: async e => {
       const f = e.target.files[0];
       if (!f) return;
-      try { Store.importJSON(await f.text()); applyTheme(); App.render(); UI.toast('Backup restored.'); }
+      try { Store.importJSON(await f.text()); I18n.set(Store.state.profile.lang); applyTheme(); App.render(); UI.toast('Backup restored.'); }
       catch (err) { UI.toast('Could not read this file: ' + err.message, 6000); }
       e.target.value = '';
     } });
@@ -94,11 +94,15 @@ const MeView = (() => {
         UI.field('Name', UI.input({ type: 'text', value: p.name, placeholder: 'Your first name', onchange: set('name') })),
         UI.field('Indoor goal round', UI.select(indoorChoices, indoorRound.id, setIndoorRound),
           'WA scoring counts only the inner 10 for compound; Vegas scoring counts the whole 10 ring and X as tie-break. Home, plan and badges follow this round.'),
+        UI.field(null, UI.toggle('Count Vegas rounds in the WA statistics', p.vegasAsWA !== false, v => { Store.update(s => { s.profile.vegasAsWA = v; }); Rewards.sync(); App.render(); }),
+          'A Vegas round is also scored the WA way — X = 10, 10 = 9 — and joins the WA rounds: Vegas 600 counts as WA 18 m, Vegas 300 as a half round.'),
         h('div', { class: 'grid2' },
           numField(`Goal ${indoorRound.short}`, 'goalIndoor', 1, `out of ${indoorRound.max}`),
           numField('Goal WA 720', 'goalOutdoor', 1, 'out of 720')),
         UI.field('Default arrow entry', UI.seg([{ value: 'plot', label: 'Plot on target' }, { value: 'keys', label: 'Score keypad' }], p.entryMode, v => Store.update(s => { s.profile.entryMode = v; }))),
-        UI.field('Appearance', UI.seg([{ value: 'auto', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], p.theme, v => { Store.update(s => { s.profile.theme = v; }); applyTheme(); })),
+        UI.field('Language', UI.seg([{ value: 'auto', label: 'Automatic' }, { value: 'en', label: 'English' }, { value: 'de', label: 'Deutsch' }], p.lang || 'auto',
+          v => { Store.update(s => { s.profile.lang = v; }); I18n.set(v); App.render(); }), 'Automatic follows the language of your phone.'),
+        UI.field('Appearance', UI.seg([{ value: 'auto', label: 'System' }, { value: 'light', label: I18n.c('Light', 'theme') }, { value: 'dark', label: 'Dark' }], p.theme, v => { Store.update(s => { s.profile.theme = v; }); applyTheme(); })),
         UI.btn('Training plan settings', () => PlanView.settings(), 'ghost block')),
 
       h('section', { class: 'card' },
@@ -123,7 +127,7 @@ const MeView = (() => {
         h('div', { class: 'card-head' }, h('h3', null, 'About the plans and numbers')),
         h('p', { class: 'body-text' }, 'The training plans are general templates built from common archery coaching practice and the strength and strength-endurance focus of the IAT archery project. They do not replace a coach or physiotherapist. Stop any exercise that hurts, and build up load gradually.'),
         h('p', { class: 'body-text' }, 'Precision is the spread of your plotted arrows as an angle (milliradians), so 18 m and 50 m are comparable. Model scores assume a round, centred, normally distributed group and calm air.'),
-        h('p', { class: 'muted small' }, 'ArrowLab prototype 0.1')));
+        h('p', { class: 'muted small' }, 'ArrowLab prototype 0.2')));
   }
 
   return { view, applyTheme };

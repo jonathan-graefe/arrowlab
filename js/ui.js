@@ -7,6 +7,9 @@ const UI = (() => {
     h('div', { class: 'tile-label' }, label), h('div', { class: 'tile-value' }, value), sub != null && sub !== '' && h('div', { class: 'tile-sub' }, sub));
   const tiles = (...t) => h('div', { class: 'tiles' }, t);
 
+  /** A line icon by name; anything else is shown as it is. */
+  const icon = x => (typeof x === 'string' && Icon.has(x) ? Icon(x) : x);
+
   const chip = a => h('span', { class: 'chip ' + Rounds.ringClass(a.s) }, Rounds.label(a));
 
   const btn = (label, onclick, cls = '') => h('button', { class: 'btn ' + cls, type: 'button', onclick }, label);
@@ -39,7 +42,7 @@ const UI = (() => {
     return h('div', null, row, (lowLabel || highLabel) && h('div', { class: 'rating-ends' }, h('span', null, lowLabel), h('span', null, highLabel)));
   }
 
-  const field = (label, control, hint) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), control, hint && h('span', { class: 'field-hint' }, hint));
+  const field = (label, control, hint) => h(label ? 'label' : 'div', { class: 'field' }, label && h('span', { class: 'field-label' }, label), control, hint && h('span', { class: 'field-hint' }, hint));
 
   const input = (props) => h('input', { class: 'input', ...props });
   /** options: [{value, label}], or grouped as [{group, options: [{value, label}]}] */
@@ -58,7 +61,7 @@ const UI = (() => {
   function sheet({ title, body, actions }) {
     const close = () => { backdrop.remove(); document.body.classList.remove('sheet-open'); };
     const panel = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('div', { class: 'sheet-head' }, h('h2', null, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, '✕')),
+      h('div', { class: 'sheet-head' }, h('h2', null, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, Icon('close'))),
       h('div', { class: 'sheet-body' }, body),
       actions && h('div', { class: 'sheet-actions' }, actions));
     const backdrop = h('div', { class: 'sheet-backdrop', onclick: e => { if (e.target === backdrop) close(); } }, panel);
@@ -86,23 +89,23 @@ const UI = (() => {
   /** Celebrates whatever Rewards.sync() found: badges, plan week, level-up. */
   function celebrate(fresh, xpGained) {
     if (xpGained) toast(h('span', null, h('b', null, `+${U.fmt(xpGained)} XP`), ' earned'));
-    if (fresh.levelUp) toast(h('span', null, '⭐ ', h('b', null, `Level ${fresh.levelUp.level}`), ` — ${fresh.levelUp.title}`), 5000);
-    if (fresh.planWeek) toast(h('span', null, '📅 ', h('b', null, 'Plan week complete'), ` · +${Rewards.XP.planWeek} XP`), 5000);
-    fresh.badges.slice(0, 3).forEach(b => toast(h('span', null, b.icon + ' Badge: ', h('b', null, b.name)), 5500));
+    if (fresh.levelUp) toast(h('span', null, h('b', null, `Level ${fresh.levelUp.level}`), ` — ${fresh.levelUp.title}`), 5000);
+    if (fresh.planWeek) toast(h('span', null, h('b', null, 'Plan week complete'), ` · +${Rewards.XP.planWeek} XP`), 5000);
+    fresh.badges.slice(0, 3).forEach(b => toast(h('span', null, 'Badge earned: ', h('b', null, b.name)), 5500));
     if (fresh.badges.length > 3) toast(`…and ${fresh.badges.length - 3} more badges`, 5500);
   }
 
-  const empty = (icon, title, text, action) => h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, icon), h('h3', null, title), h('p', null, text), action);
+  const empty = (icon, title, text, action) => h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, UI.icon(icon)), h('h3', null, title), h('p', null, text), action);
 
   const header = (title, sub, right) => h('header', { class: 'page-head' }, h('div', null, h('h1', null, title), sub && h('p', { class: 'sub' }, sub)), right);
 
   const backHeader = (title, sub, right, backTo) => h('header', { class: 'page-head back' },
-    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Back', onclick: () => { if (backTo) location.hash = backTo; else history.back(); } }, '‹'),
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Back', onclick: () => { if (backTo) location.hash = backTo; else history.back(); } }, Icon('back')),
     h('div', { class: 'grow' }, h('h1', null, title), sub && h('p', { class: 'sub' }, sub)), right);
 
   /** Label / value rows. */
   const rows = list => h('dl', { class: 'rows' }, list.filter(Boolean).map(([k, v, note]) =>
     h('div', { class: 'row' }, h('dt', null, k), h('dd', null, v, note && h('span', { class: 'row-note' }, note)))));
 
-  return { tile, tiles, chip, btn, progress, seg, rating, field, input, select, toggle, sheet, confirm, toast, celebrate, empty, header, backHeader, rows };
+  return { icon, tile, tiles, chip, btn, progress, seg, rating, field, input, select, toggle, sheet, confirm, toast, celebrate, empty, header, backHeader, rows };
 })();

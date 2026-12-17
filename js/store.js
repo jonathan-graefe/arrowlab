@@ -11,9 +11,11 @@ const Store = (() => {
       goalOutdoor: 700,           // WA 720
       goalIndoor: 585,            // for the indoor goal round below
       roundIndoor: 'wa18_60',     // WA inner-10 scoring, Vegas scoring, ... (see Rounds.ROUNDS, goalable)
+      vegasAsWA: true,            // Vegas rounds also count in the WA statistics, scored X = 10 and 10 = 9
       entryMode: 'plot',          // 'plot' | 'keys'
       arrowMarks: 'scale',        // arrow marks on the target: 'scale' (real shaft size) | 'small' | 'large'
       theme: 'auto',              // 'auto' | 'light' | 'dark'
+      lang: 'auto',               // 'auto' (the phone's language) | 'en' | 'de'
     },
     gear: gearDefaults({}),
     plan: {
@@ -23,7 +25,7 @@ const Store = (() => {
       strengthDays: [0, 2],
       volume: 1,                  // multiplier on arrow counts
     },
-    timers: { own: [], sound: true, vibrate: true, warnBeep: false, countdown: false, scoring: null },   // own timer programmes and signal settings
+    timers: { own: [], sound: true, vibrate: true, warnBeep: false, countdown: false, scoring: null, perArrow: 40 },   // own timer programmes and signal settings
     sessions: [],                 // scored and unscored shooting sessions
     strength: [],                 // strength / conditioning logs
     done: {},                     // planRef -> true for items ticked off without a log

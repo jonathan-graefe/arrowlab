@@ -74,7 +74,7 @@ const GearView = (() => {
     h('div', { class: 'card-head' }, h('h3', null, 'Notes')),
     h('textarea', { class: 'input', rows: 4, placeholder: 'Tuning results, what works, what to try next…', onchange: e => save('notes', e.target.value.trim()) }, item.notes || ''));
 
-  const notFound = () => h('div', { class: 'page' }, UI.backHeader('Equipment', null, null, '#/gear'), UI.empty('🤷', 'Not found', 'This item may have been deleted.'));
+  const notFound = () => h('div', { class: 'page' }, UI.backHeader('Equipment', null, null, '#/gear'), UI.empty('info', 'Not found', 'This item may have been deleted.'));
 
   /** Removes a bow or arrow set; sessions keep the draw weight and shaft diameter they were shot with. */
   function removeButton(kind, id, word) {
@@ -112,7 +112,7 @@ const GearView = (() => {
           UI.input({ type: 'text', value: m.mark || '', placeholder: 'e.g. 4.35 · indoor arrows', 'aria-label': 'Sight mark',
             onchange: e => touch(ms => { ms.find(x => x.id === m.id).mark = e.target.value.trim(); }) }),
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove this sight mark',
-            onclick: () => { touch(ms => { ms.splice(ms.findIndex(x => x.id === m.id), 1); }); draw(); } }, '✕'))));
+            onclick: () => { touch(ms => { ms.splice(ms.findIndex(x => x.id === m.id), 1); }); draw(); } }, Icon('close')))));
     };
     draw();
     return h('section', { class: 'card form-card' },
@@ -214,7 +214,7 @@ const GearView = (() => {
       log.map(e => h('div', { class: 'log-row' },
         h('div', { class: 'grow' }, h('small', null, `${U.fmtDateLong(e.date)} · ${refName(st, e.ref)}`), h('p', null, e.text)),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Delete this note',
-          onclick: () => UI.confirm('Delete this note?', e.text, 'Delete', () => { Store.update(x => { x.gear.log = x.gear.log.filter(y => y.id !== e.id); }); App.render(); }, true) }, '✕'))));
+          onclick: () => UI.confirm('Delete this note?', e.text, 'Delete', () => { Store.update(x => { x.gear.log = x.gear.log.filter(y => y.id !== e.id); }); App.render(); }, true) }, Icon('close')))));
   }
 
   // ---------------------------------------------------------------- overview
@@ -241,18 +241,18 @@ const GearView = (() => {
         h('div', { class: 'card-head pad row-head' }, h('h3', null, 'Bows'),
           UI.btn('+ Add', () => add('bows', 'bow', { id: U.uid(), name: 'New bow', drawWeightLbs: Gear.drawWeight(st) || null, marks: [] }), 'ghost small')),
         g.bows.map(b => h('a', { class: 'list-row', href: `#/gear/bow/${b.id}` },
-          h('span', { class: 'list-icon' }, '🏹'),
+          h('span', { class: 'list-icon' }, Icon('bow')),
           h('span', { class: 'grow' }, h('b', null, b.name || 'Unnamed bow'),
             h('small', null, (Gear.bowLine(b) || 'Tap to add details') + ((b.marks || []).length ? ` · ${b.marks.length} sight mark${b.marks.length === 1 ? '' : 's'}` : '') + sessions(Gear.sessionsWith(st, 'bowId', b.id)))),
-          h('span', { class: 'muted' }, '›')))),
+          h('span', { class: 'muted' }, Icon('next'))))),
 
       h('section', { class: 'card flush' },
         h('div', { class: 'card-head pad row-head' }, h('h3', null, 'Arrow sets'),
           UI.btn('+ Add', () => add('arrows', 'arrows', { id: U.uid(), name: 'New arrows', diaMm: 5.5 }), 'ghost small')),
         g.arrows.map(a => h('a', { class: 'list-row', href: `#/gear/arrows/${a.id}` },
-          h('span', { class: 'list-icon' }, '➳'),
+          h('span', { class: 'list-icon' }, Icon('arrows')),
           h('span', { class: 'grow' }, h('b', null, a.name || 'Unnamed arrows'), h('small', null, (Gear.arrowLine(a) || 'Tap to add details') + sessions(Gear.sessionsWith(st, 'arrowsId', a.id)))),
-          h('span', { class: 'muted' }, '›')))),
+          h('span', { class: 'muted' }, Icon('next'))))),
 
       logCard(st));
   }

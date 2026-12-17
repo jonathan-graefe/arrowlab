@@ -15,8 +15,9 @@ const StatsView = (() => {
     // the two goal rounds, plus every other format that has a complete round logged
     const shot = new Set(st.sessions.filter(s => s.kind === 'score').map(s => s.roundId));
     const complete = new Set(st.sessions.filter(s => s.kind === 'score' && Stats.totals(s).complete).map(s => s.roundId));
+    if (Stats.countsVegas(st)) st.sessions.forEach(s => { const wa = Stats.waRoundOf(s); if (wa && Stats.totals(s).complete) { shot.add(wa); complete.add(wa); } });
     const choice = Rounds.MENU.filter(m => m.group !== 'Practice').map(m => ({ group: m.group,
-      options: m.ids.filter(id => (Rounds.ROUNDS[id].full || Rounds.ROUNDS[id].team) && (id === goals.indoor || id === goals.outdoor || id === f.round || (Rounds.ROUNDS[id].team ? complete.has(id) : shot.has(id)))).map(id => ({ value: id, label: Rounds.ROUNDS[id].name })) }))
+      options: m.ids.filter(id => (Rounds.ROUNDS[id].full ? (id === goals.indoor || id === goals.outdoor || id === f.round || shot.has(id)) : complete.has(id))).map(id => ({ value: id, label: Rounds.ROUNDS[id].name })) }))
       .filter(m => m.options.length);
     const from = f.period ? U.addDays(U.today(), -f.period) : null;
     const tabs = { scores, groups, load, strength, log };
@@ -51,7 +52,7 @@ const StatsView = (() => {
     const r = Rounds.ROUNDS[f.round], face = Rounds.FACES[Rounds.stagesOf(r)[0].face], goal = Rounds.goalFor(st.profile, r.id);
     const list = Stats.rounds(st, r.id, from);
     if (!list.length) {
-      return UI.empty('🎯', `No ${r.short} rounds in this period`, 'Score a full round and the trend, distribution and fatigue analysis appear here.',
+      return UI.empty('target', `No ${r.short} rounds in this period`, 'Score a full round and the trend, distribution and fatigue analysis appear here.',
         UI.btn('Score a round', () => ScoreView.begin({ roundId: r.id }), 'primary'));
     }
     const T = list.map(s => Stats.totals(s)), tot = T.map(t => t.total);
@@ -61,8 +62,10 @@ const StatsView = (() => {
     const bestIdx = tot.indexOf(Math.max(...tot));
     const chance = goal ? Stats.goalChance(tot.slice(-8), goal) : NaN;
     const dateTicks = Charts.spreadTicks(list.length, i => U.fmtDate(list[i].date), 4);
-    const tipDate = i => U.fmtDate(list[i].date, { day: 'numeric', month: 'short', year: '2-digit' }) + (list[i].competition ? ' · competition' : '');
+    const tipDate = i => U.fmtDate(list[i].date, { day: 'numeric', month: 'short', year: '2-digit' }) + (list[i].competition ? ' · competition' : '') + (list[i].from ? ' · Vegas' : '');
     const out = [];
+    const fromVegas = list.filter(s => s.from).length;
+    if (fromVegas) out.push(h('p', { class: 'field-hint note-line' }, `Includes ${fromVegas} Vegas round${fromVegas === 1 ? '' : 's'}, scored the WA way: X = 10, 10 = 9.`));
 
     out.push(UI.tiles(
       UI.tile('Rounds', String(list.length)),
@@ -80,7 +83,7 @@ const StatsView = (() => {
       [Charts.legend([{ name: 'Round score', color: C1 }, { name: '5-round average', color: C2 }]),
         Charts.line({ series: [{ name: 'Round score', color: C1, points: tot.map((y, x) => ({ x, y })) }, { name: '5-round average', color: C2, points: roll.map((y, x) => ({ x, y })), dots: false }],
           refs: goal ? [{ y: goal, label: `Goal ${goal}` }] : [], ticks: dateTicks, tipTitle: tipDate, digits: 1, height: 200 })],
-      { head: ['Date', 'Score', '10s', outdoor ? 'X' : '9s', '5-avg'], rows: list.map((s, i) => [U.fmtDate(s.date), tot[i], T[i].tens, outdoor ? T[i].xs : T[i].nines, U.fmt(roll[i], 1)]).reverse() }));
+      { head: ['Date', 'Score', '10s', outdoor ? 'X' : '9s', '5-avg'], rows: list.map((s, i) => [U.fmtDate(s.date) + (s.from ? ' · Vegas' : ''), tot[i], T[i].tens, outdoor ? T[i].xs : T[i].nines, U.fmt(roll[i], 1)]).reverse() }));
 
     out.push(Charts.card('Share of 10s', 'Per round, percent of arrows',
       Charts.line({ series: [{ name: '10s', color: C1, points: T.map((t, x) => ({ x, y: t.tens / t.n * 100 })) }], ticks: dateTicks, tipTitle: tipDate, yFmt: v => U.fmt(v) + '%', height: 160 }),
@@ -151,13 +154,13 @@ const StatsView = (() => {
   function groups(st, from) {
     const r = Rounds.ROUNDS[f.round];
     if (r.stages) {
-      return UI.empty('🔬', 'This round has several distances', `Groups in centimetres cannot be pooled across ${r.stages.map(x => x.distance).join(', ')} m. Open a ${r.short} session to see the group at each distance, or pick a single-distance round above.`);
+      return UI.empty('scope', 'This round has several distances', `Groups in centimetres cannot be pooled across ${r.stages.map(x => x.distance).join(', ')} m. Open a ${r.short} session to see the group at each distance, or pick a single-distance round above.`);
     }
     const face = Rounds.FACES[r.face], goal = Rounds.goalFor(st.profile, r.id);
     const dia = Gear.dia(st, r.env);
     const list = Stats.scoredLike(st, r.id, from).filter(s => Stats.totals(s).plotted >= 6);
     if (!list.length) {
-      return UI.empty('🔬', 'No plotted arrows in this period', 'Plot your arrows on the target while scoring. Group size, centre, shape and the precision you need for your goal appear here.',
+      return UI.empty('scope', 'No plotted arrows in this period', 'Plot your arrows on the target while scoring. Group size, centre, shape and the precision you need for your goal appear here.',
         UI.btn('Score a round', () => ScoreView.begin({ roundId: r.id }), 'primary'));
     }
     const n = Rounds.arrowsIn(r);
@@ -245,7 +248,7 @@ const StatsView = (() => {
   // ---------------------------------------------------------------- load
 
   function load(st, from) {
-    if (!st.sessions.length && !st.strength.length) return UI.empty('📈', 'No training logged yet', 'Arrow volume, weekly load and your training calendar appear here.');
+    if (!st.sessions.length && !st.strength.length) return UI.empty('chart', 'No training logged yet', 'Arrow volume, weekly load and your training calendar appear here.');
     const weeks = Stats.weekly(st, 16);
     const cur = weeks[weeks.length - 1], prev4 = weeks.slice(-5, -1);
     const inP = x => !from || x.date >= from;
@@ -294,7 +297,7 @@ const StatsView = (() => {
 
   function strength(st, from) {
     const logs = st.strength.filter(g => !from || g.date >= from).sort(Stats.byDate);
-    if (!logs.length) return UI.empty('💪', 'No strength sessions in this period', 'Log workouts from the plan and your volume and progression per exercise appear here.',
+    if (!logs.length) return UI.empty('dumbbell', 'No strength sessions in this period', 'Log workouts from the plan and your volume and progression per exercise appear here.',
       UI.btn('Start a workout', () => PlanView.freeWorkoutSheet(), 'primary'));
     const weeks = Stats.weekly(st, 16);
     const span = Math.max(1, U.dayDiff(logs[0].date, U.today()) / 7);
@@ -333,7 +336,7 @@ const StatsView = (() => {
   function strengthRow(g) {
     const xp = Rewards.xp(Store.state).perLog[g.id] || 0;
     return h('button', { class: 'list-row', type: 'button', onclick: () => PlanView.strengthSheet(g) },
-      h('span', { class: 'list-icon' }, '💪'),
+      h('span', { class: 'list-icon' }, Icon('dumbbell')),
       h('span', { class: 'grow' }, h('b', null, g.title), h('small', null, `${U.fmtDate(g.date)} · ${g.durationMin || '–'} min`)),
       h('span', { class: 'list-value' }, h('b', null, String(U.sum(g.entries.map(e => e.sets.filter(x => x.done).length)))), h('small', null, `sets · +${xp} XP`)));
   }
@@ -341,7 +344,7 @@ const StatsView = (() => {
   function log(st, from) {
     const all = [...st.sessions.map(s => ({ date: s.date, time: s.time, s })), ...st.strength.map(g => ({ date: g.date, time: 'zz', g }))]
       .filter(x => !from || x.date >= from).sort(Stats.byDate).reverse();
-    if (!all.length) return UI.empty('🗒️', 'Nothing logged in this period', 'Every scoring session, practice and workout is listed here.');
+    if (!all.length) return UI.empty('note', 'Nothing logged in this period', 'Every scoring session, practice and workout is listed here.');
     const shown = all.slice(0, 150);
     return h('section', { class: 'card flush' }, shown.map(x => x.s ? ScoreView.sessionRow(x.s) : strengthRow(x.g)),
       all.length > shown.length ? h('p', { class: 'muted pad' }, `Showing the latest ${shown.length} of ${all.length} entries.`) : null);

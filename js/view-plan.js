@@ -15,9 +15,9 @@ const PlanView = (() => {
     const meta = item.kind === 'strength' ? `${item.workout.scheme.name} · ${item.minutes} min`
       : item.kind === 'event' ? `${Plans.PRIORITY[item.priority].name} · ${Rounds.ROUNDS[item.roundId].short}` : `${item.arrows} arrows · ${item.minutes} min`;
     return h('button', { class: 'plan-item' + (s.done ? ' done' : s.today ? ' today' : s.missed ? ' missed' : ''), type: 'button', onclick: () => itemSheet(item) },
-      h('span', { class: 'list-icon' }, item.icon),
+      h('span', { class: 'list-icon' }, UI.icon(item.icon)),
       h('span', { class: 'grow' }, h('b', null, item.title), h('small', null, meta)),
-      h('span', { class: 'status' }, s.done ? '✓ Done' : s.today ? 'Today' : s.missed ? 'Open' : ''));
+      h('span', { class: 'status' }, s.done ? 'Done' : s.today ? 'Today' : s.missed ? 'Open' : ''));
   }
 
   function itemSheet(item) {
@@ -63,7 +63,7 @@ const PlanView = (() => {
       body.push(h('p', { class: 'muted' }, 'Score the round in the app — it is marked as a competition and counts separately in your statistics.'));
       actions.push(UI.btn('Edit', closeThen(() => eventSheet(e)), 'ghost'));
     }
-    sh = UI.sheet({ title: `${item.icon} ${item.title}`, body: [h('p', { class: 'sub' }, `${U.fmtDateLong(item.date)} · ${Plans.PHASES[item.phase].name}`), ...body], actions });
+    sh = UI.sheet({ title: item.title, body: [h('p', { class: 'sub' }, `${U.fmtDateLong(item.date)} · ${Plans.PHASES[item.phase].name}`), ...body], actions });
   }
 
   const targetText = e => `${e.sets} × ${e.sec ? e.sec + ' s' : e.reps}${e.side ? ' per side' : ''}`;
@@ -195,12 +195,12 @@ const PlanView = (() => {
 
     return h('div', { class: 'page' },
       UI.header('Training plan', `${wp.round.env === 'indoor' ? 'Indoor' : 'Outdoor'} · training for ${wp.round.short}`,
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Plan settings', onclick: settings }, '⚙')),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Plan settings', onclick: settings }, Icon('settings'))),
       h('div', { class: 'week-nav' },
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Previous week', onclick: () => { offset--; App.render(); } }, '‹'),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Previous week', onclick: () => { offset--; App.render(); } }, Icon('back')),
         h('button', { class: 'week-label', type: 'button', onclick: () => { offset = 0; App.render(); } },
           h('b', null, `${U.fmtDate(week)} – ${U.fmtDate(U.addDays(week, 6))}`), h('small', null, offset === 0 ? 'This week' : offset === 1 ? 'Next week' : offset === -1 ? 'Last week' : 'Tap for this week')),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Next week', onclick: () => { offset++; App.render(); } }, '›')),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Next week', onclick: () => { offset++; App.render(); } }, Icon('next'))),
       h('section', { class: 'card phase' },
         h('div', { class: 'phase-head' }, h('h3', null, wp.phaseInfo.name), wp.wave && h('span', { class: 'tag' }, wp.wave), eventText && h('span', { class: 'tag gold' }, eventText)),
         h('p', { class: 'sub' }, wp.phaseInfo.text),
@@ -253,12 +253,12 @@ const PlanView = (() => {
 
   function workoutView(ref) {
     const w = ensureWorkout(ref);
-    if (!w) return h('div', { class: 'page' }, UI.backHeader('Workout', null, null, '#/plan'), UI.empty('🤷', 'Workout not found', 'Open it again from the plan.'));
+    if (!w) return h('div', { class: 'page' }, UI.backHeader('Workout', null, null, '#/plan'), UI.empty('info', 'Workout not found', 'Open it again from the plan.'));
     const touch = fn => Store.update(st => fn(st.workout));
     const counter = h('span', { class: 'muted' });
     const count = () => {
       const all = w.entries.flatMap(e => e.sets);
-      counter.textContent = `${all.filter(x => x.done).length} of ${all.length} sets done`;
+      counter.textContent = I18n.t(`${all.filter(x => x.done).length} of ${all.length} sets done`);
     };
 
     const exercise = (e, ei) => {
@@ -274,7 +274,7 @@ const PlanView = (() => {
             e.load ? UI.input({ type: 'number', inputmode: 'decimal', min: 0, step: 0.5, value: set.kg == null ? '' : set.kg, placeholder: 'kg', 'aria-label': 'Weight in kg',
               oninput: ev => touch(x => { x.entries[ei].sets[si].kg = ev.target.value === '' ? null : +ev.target.value; }) }) : h('span'),
             h('button', { class: 'check' + (set.done ? ' on' : ''), type: 'button', 'aria-pressed': set.done ? 'true' : 'false', 'aria-label': 'Set done',
-              onclick: () => { touch(x => { const t = x.entries[ei].sets[si]; t.done = !t.done; }); draw(); count(); if (navigator.vibrate) navigator.vibrate(10); } }, '✓'));
+              onclick: () => { touch(x => { const t = x.entries[ei].sets[si]; t.done = !t.done; }); draw(); count(); if (navigator.vibrate) navigator.vibrate(10); } }, Icon('check')));
           return row;
         }),
         h('button', { class: 'btn ghost small', type: 'button', onclick: () => { touch(x => { const sets = x.entries[ei].sets; sets.push({ ...sets[sets.length - 1], done: false }); }); draw(); count(); } }, '+ Add set'));
@@ -324,7 +324,7 @@ const PlanView = (() => {
   /** Details of a saved strength log. */
   function strengthSheet(log) {
     const sh = UI.sheet({
-      title: `💪 ${log.title}`,
+      title: log.title,
       body: [
         h('p', { class: 'sub' }, `${U.fmtDateLong(log.date)} · ${log.scheme || ''}`),
         UI.rows([['Duration', `${log.durationMin || '–'} min`], ['Effort (RPE)', log.rpe ? `${log.rpe} / 10` : '–'],
@@ -344,7 +344,7 @@ const PlanView = (() => {
     const sh = UI.sheet({
       title: 'Start a strength workout',
       body: Object.values(Plans.WORKOUTS).map(w => h('button', { class: 'plan-item', type: 'button', onclick: () => { sh.close(); location.hash = '#/workout/' + w.id; } },
-        h('span', { class: 'list-icon' }, w.icon), h('span', { class: 'grow' }, h('b', null, w.title), h('small', null, w.focus)))),
+        h('span', { class: 'list-icon' }, UI.icon(w.icon)), h('span', { class: 'grow' }, h('b', null, w.title), h('small', null, w.focus)))),
     });
   }
 

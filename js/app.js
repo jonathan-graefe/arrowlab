@@ -21,7 +21,7 @@ const App = (() => {
         : (routes[name] || routes.home)();
     } catch (err) {
       console.error(err);
-      node = U.h('div', { class: 'page' }, UI.empty('⚠️', 'Something went wrong on this screen', String(err && err.message || err),
+      node = U.h('div', { class: 'page' }, UI.empty('warning', 'Something went wrong on this screen', String(err && err.message || err),
         UI.btn('Back to home', () => { location.hash = '#/home'; }, 'primary')));
     }
     main.replaceChildren(node);
@@ -36,6 +36,7 @@ const App = (() => {
   }
 
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  I18n.set(Store.state.profile.lang);
   MeView.applyTheme();
   Rewards.sync();
   render();

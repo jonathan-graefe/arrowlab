@@ -180,7 +180,7 @@ const ScoreView = (() => {
         : info ? h('button', { class: 'chip big slot' + (next ? ' next' : ''), type: 'button', 'aria-label': `${info.labels[Math.floor(i / info.per)]}: enter the next arrow here`,
           onclick: () => mutate(y => { y.sel = i; }) }, '')
           : h('span', { class: 'chip big slot' + (next ? ' next' : '') }, '');
-      return info ? h('div', { class: 'slot-cell' + (next ? ' next' : '') }, chip, h('small', { translate: 'no' }, info.labels[Math.floor(i / info.per)])) : chip;
+      return info ? h('div', { class: 'slot-cell' + (next ? ' next' : '') }, chip, h('small', { translate: info.key === 'who' ? 'no' : null }, info.labels[Math.floor(i / info.per)])) : chip;
     };
     // more than six arrows per end wrap onto two or three rows
     const cols = sp.perEnd <= 6 ? sp.perEnd : Math.ceil(sp.perEnd / Math.ceil(sp.perEnd / 6));
@@ -212,7 +212,7 @@ const ScoreView = (() => {
 
     return h('div', { class: 'page scoring' },
       h('header', { class: 'page-head' },
-        h('a', { class: 'icon-btn', href: '#/home', 'aria-label': 'Home — the round stays open' }, '‹'),
+        h('a', { class: 'icon-btn', href: '#/home', 'aria-label': 'Home — the round stays open' }, Icon('back')),
         h('div', { class: 'grow' }, h('h1', null, round.short, a.competition && h('span', { class: 'tag gold' }, 'Competition')),
           h('p', { class: 'sub' }, `${sp.distance} m · ${face.short}` + (sp.stages > 1 ? ` · ${sp.stage + 1}/${sp.stages}` : ''))),
         typeof TimerView !== 'undefined' ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Timer for this end', onclick: () => TimerView.forSession(a) }, Icon('timer')) : null,
@@ -229,13 +229,13 @@ const ScoreView = (() => {
       slots,
       entry,
       h('div', { class: 'controls even' },
-        UI.btn('↶ Undo', undo, 'ghost'),
+        UI.btn('Undo', undo, 'ghost'),
         a.mode === 'plot' ? UI.btn(a.zoom === 'gold' ? 'Full face' : 'Zoom 8–10', () => mutate(x => { x.zoom = x.zoom === 'gold' ? 'full' : 'gold'; }), 'ghost') : null,
         UI.btn(a.mode === 'plot' ? 'Keypad' : 'Plot', () => mutate(x => { x.mode = x.mode === 'plot' ? 'keys' : 'plot'; }), 'ghost')),
       match ? h('label', { class: 'opp-row' }, h('span', null, h('b', { translate: 'no' }, match.name), ' — points in this end'),
         UI.input({ type: 'number', inputmode: 'numeric', min: 0, max: match.max, placeholder: '–', value: a.team.them[a.cur] != null ? a.team.them[a.cur] : '',
           onchange: e => mutate(x => { const v = e.target.value; x.team.them[x.cur] = v === '' ? null : U.clamp(Math.round(+v) || 0, 0, match.max); }) })) : null,
-      h('button', { class: 'btn primary block', type: 'button', disabled: total ? !full : !cur.length, onclick: nextEnd }, lastEnd ? 'Finish round' : 'Next end ›'),
+      h('button', { class: 'btn primary block', type: 'button', disabled: total ? !full : !cur.length, onclick: nextEnd }, lastEnd ? 'Finish round' : 'Next end'),
       h('section', { class: 'card flush' }, board),
       h('div', { class: 'controls' },
         UI.btn(total ? 'Finish early' : 'Finish session', finish, 'ghost grow'),
@@ -358,12 +358,12 @@ const ScoreView = (() => {
     if (s.kind === 'score') {
       const t = Stats.totals(s), r = Rounds.ROUNDS[s.roundId];
       return h('a', { class: 'list-row', href: '#/session/' + s.id },
-        h('span', { class: 'list-icon' }, s.competition ? '🏆' : '🎯'),
+        h('span', { class: 'list-icon' }, Icon(s.competition ? 'trophy' : Rounds.teamOf(s) ? 'users' : 'target')),
         h('span', { class: 'grow' }, h('b', null, r.short, t.complete ? '' : ' (partial)'), h('small', null, `${U.fmtDate(s.date)} · ${t.n} arrows · avg ${U.fmt(t.avg, 2)}`)),
         h('span', { class: 'list-value' }, h('b', null, String(t.total)), h('small', null, `+${xp} XP`)));
     }
     return h('a', { class: 'list-row', href: '#/session/' + s.id },
-      h('span', { class: 'list-icon' }, (Plans.SHOOT[s.type] || {}).icon || '🏹'),
+      h('span', { class: 'list-icon' }, UI.icon((Plans.SHOOT[s.type] || {}).icon || 'bow')),
       h('span', { class: 'grow' }, h('b', null, s.title || 'Practice'), h('small', null, `${U.fmtDate(s.date)} · ${s.durationMin || '–'} min`)),
       h('span', { class: 'list-value' }, h('b', null, String(s.arrows)), h('small', null, `arrows · +${xp} XP`)));
   }
@@ -372,7 +372,7 @@ const ScoreView = (() => {
     const st = Store.state;
     const recent = [...st.sessions].sort(Stats.byDate).reverse().slice(0, 8);
     const quick = id => { const r = Rounds.ROUNDS[id]; return h('button', { class: 'quick', type: 'button', onclick: () => begin({ roundId: id }) },
-      h('span', { class: 'quick-icon' }, r.env === 'indoor' ? '🏠' : '🌤️'), h('b', null, r.short),
+      h('span', { class: 'quick-icon' }, Icon(r.team ? 'users' : r.env === 'indoor' ? 'indoor' : 'outdoor')), h('b', null, r.short),
       h('small', null, `${Rounds.arrowsIn(r)} arrows · ${Rounds.stagesOf(r).map(x => x.distance).join('/')} m`)); };
     const goals = Rounds.goalRounds(st.profile);
     // the two goal rounds, then the other formats shot most recently
@@ -382,7 +382,7 @@ const ScoreView = (() => {
       if (x.kind === 'score' && x.roundId !== 'free' && Rounds.ROUNDS[x.roundId] && !quickIds.includes(x.roundId)) quickIds.push(x.roundId);
     }
     return h('div', { class: 'page' },
-      UI.header('Score', 'Plot arrows on the target or key in the values'),
+      UI.header(I18n.c('Score', 'page'), 'Plot arrows on the target or key in the values'),
       h('div', { class: 'quick-grid' }, quickIds.map(quick)),
       h('div', { class: 'controls wrap' },
         UI.btn('Other rounds & practice', () => begin({ roundId: 'free' }), 'ghost grow'),
@@ -398,7 +398,7 @@ const ScoreView = (() => {
   function detail(id) {
     const st = Store.state;
     const s = st.sessions.find(x => x.id === id);
-    if (!s) return h('div', { class: 'page' }, UI.backHeader('Session', null, null, '#/stats'), UI.empty('🤷', 'Session not found', 'It may have been deleted.'));
+    if (!s) return h('div', { class: 'page' }, UI.backHeader('Session', null, null, '#/stats'), UI.empty('info', 'Session not found', 'It may have been deleted.'));
     const xp = Rewards.xp(st).perLog[s.id] || 0;
     const del = UI.btn('Delete session', () => UI.confirm('Delete this session?', 'Its arrows, scores and XP are removed. This cannot be undone.', 'Delete', () => {
       Store.update(x => { x.sessions = x.sessions.filter(y => y.id !== id); });
@@ -490,6 +490,8 @@ const ScoreView = (() => {
         multi ? null : UI.tile('First / second half', `${t.firstHalf} / ${t.secondHalf}`, U.signed(t.secondHalf - t.firstHalf) + ' in the second half'),
         ...(multi ? segs.map(seg => UI.tile(`${seg.distance} m`, String(U.sum(seg.arrows.map(a => a.s))), `${seg.arrows.length} arrows · avg ${U.fmt(U.mean(seg.arrows.map(a => a.s)), 2)}`)) : []),
         me ? UI.tile('My arrows', U.fmt(me.avg, 2), `${me.n} arrows · ${me.total} points`) : null,
+        Stats.onVegasFace(s) ? UI.tile('WA score', String(Stats.waTotal(s)),
+          'X = 10, 10 = 9' + (Stats.waRoundOf(s) && Stats.countsVegas(st) && t.complete ? ` · counts as ${Rounds.ROUNDS[Stats.waRoundOf(s)].short}` : '')) : null,
         UI.tile(isTeam ? 'My arrows incl. warm-up' : 'Arrows incl. warm-up', String(Stats.arrowCount(s)))),
       matchCard,
       groupCards,

@@ -248,11 +248,26 @@ const Stats = (() => {
 
   const byDate = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.time || '') < (b.time || '') ? -1 : 1;
 
-  /** Complete scored rounds of one round type, oldest first. */
+  // ---- Vegas rounds scored the WA compound way: the X is the inner 10, the rest of the big 10 counts 9
+  const waValue = a => (a.x ? 10 : Math.min(a.s, 9));
+  const onVegasFace = s => s.kind === 'score' && s.faceId === 'vegas40';
+  const waTotal = s => sum(flat(s).map(waValue));
+  /** The WA round a Vegas session stands for (Vegas 600 → WA 18 m, Vegas 300 → half round), or null. */
+  const waRoundOf = s => (onVegasFace(s) && Rounds.ROUNDS[s.roundId] && Rounds.ROUNDS[s.roundId].waAs) || null;
+  /** The same session as a WA round; `from` names the round it was shot as. */
+  const waEquivalent = s => ({ ...s, roundId: waRoundOf(s) || s.roundId, faceId: 'wa40_c', from: s.roundId,
+    ends: s.ends.map(e => e.map(a => ({ ...a, s: waValue(a), x: false }))) });
+  const countsVegas = state => state.profile.vegasAsWA !== false;
+
+  /** Complete scored rounds of one round type, oldest first. With the profile option on, Vegas rounds join their WA counterpart. */
   function rounds(state, roundId, from) {
-    return state.sessions
-      .filter(s => s.kind === 'score' && s.roundId === roundId && (!from || s.date >= from) && totals(s).complete)
-      .sort(byDate);
+    const list = state.sessions.filter(s => s.kind === 'score' && s.roundId === roundId && (!from || s.date >= from) && totals(s).complete);
+    if (countsVegas(state)) {
+      for (const s of state.sessions) {
+        if (waRoundOf(s) === roundId && (!from || s.date >= from) && totals(s).complete) list.push(waEquivalent(s));
+      }
+    }
+    return list.sort(byDate);
   }
 
   /** Every scored session shot at the same distance as a round, whatever the format (other rounds, half rounds, matches, practice):
@@ -415,5 +430,5 @@ const Stats = (() => {
 
   return { flat, own, isTeam, bySpot, spotProfile, match, faceOf, staged, segments, sessionGroup, bestMrad, arrowCount, totals, group, mrad, centredScore, pooledSigma, normCdf, model, sigmaForAvg, goalChance,
     rounds, scoredLike, best, goalStatus, endProfile, driftProfile, ringDist, load, minutesOf, tonnageKg, liftVolume, holdSeconds,
-    weekly, dailyArrows, acwr, streaks, lifetime, byDate };
+    weekly, dailyArrows, acwr, streaks, lifetime, byDate, waTotal, waRoundOf, waEquivalent, countsVegas, onVegasFace };
 })();

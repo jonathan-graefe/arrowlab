@@ -3,10 +3,14 @@
 const U = (() => {
   const SVGNS = 'http://www.w3.org/2000/svg';
 
-  function append(el, kids) {
+  const TEXT_ATTRS = new Set(['aria-label', 'placeholder', 'title', 'alt', 'label']);
+  const tr = v => (typeof v === 'string' ? I18n.t(v) : v);
+
+  /** Text children pass through the language layer unless the element says translate: 'no' (names, notes). */
+  function append(el, kids, raw) {
     for (const k of kids.flat(Infinity)) {
       if (k == null || k === false || k === true) continue;
-      el.append(k.nodeType ? k : document.createTextNode(String(k)));
+      el.append(k.nodeType ? k : document.createTextNode(String(raw ? k : tr(k))));
     }
     return el;
   }
@@ -14,6 +18,7 @@ const U = (() => {
   /** h('div', {class:'x', onclick: fn}, child, 'text') */
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
+    const raw = !!props && props.translate === 'no';
     if (props) {
       for (const [k, v] of Object.entries(props)) {
         if (v == null || v === false) continue;
@@ -21,16 +26,16 @@ const U = (() => {
         else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
         else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else if (k === 'value' || k === 'checked' || k === 'selected' || k === 'disabled') el[k] = v;
-        else el.setAttribute(k, v === true ? '' : v);
+        else el.setAttribute(k, v === true ? '' : TEXT_ATTRS.has(k) && !raw ? tr(v) : v);
       }
     }
-    return append(el, kids);
+    return append(el, kids, raw);
   }
 
   function s(tag, attrs, ...kids) {
     const el = document.createElementNS(SVGNS, tag);
-    if (attrs) for (const [k, v] of Object.entries(attrs)) { if (v != null && v !== false) el.setAttribute(k, v); }
-    return append(el, kids);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) { if (v != null && v !== false) el.setAttribute(k, TEXT_ATTRS.has(k) ? tr(v) : v); }
+    return append(el, kids, tag !== 'text' && tag !== 'title' && tag !== 'tspan');
   }
 
   // ---- dates (local time, ISO yyyy-mm-dd strings; weeks start Monday) ----
@@ -42,9 +47,8 @@ const U = (() => {
   const weekday = str => (parse(str).getDay() + 6) % 7;            // 0 = Monday
   const weekStart = str => addDays(str, -weekday(str));
   const dayDiff = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
-  const LOCALE = 'en-GB';
-  const fmtDate = (str, opts) => parse(str).toLocaleDateString(LOCALE, opts || { day: 'numeric', month: 'short' });
-  const fmtDateLong = str => parse(str).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const fmtDate = (str, opts) => parse(str).toLocaleDateString(I18n.locale, opts || { day: 'numeric', month: 'short' });
+  const fmtDateLong = str => parse(str).toLocaleDateString(I18n.locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -62,7 +66,7 @@ const U = (() => {
     return sorted[lo] + (sorted[hi] - sorted[lo]) * (p - lo);
   };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? '–' : v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fmt = (v, d = 0) => (v == null || !isFinite(v)) ? '–' : v.toLocaleString(I18n.locale, { minimumFractionDigits: d, maximumFractionDigits: d });
   const signed = (v, d = 0) => (v == null || !isFinite(v)) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '±') + fmt(Math.abs(v), d);
   const pct = (v, d = 0) => (v == null || !isFinite(v)) ? '–' : fmt(v * 100, d) + '%';
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

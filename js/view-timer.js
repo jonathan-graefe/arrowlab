@@ -13,8 +13,10 @@ const TimerView = (() => {
 
   // Times follow the World Archery rules; check the rules of your own competition and adjust a copy if they differ.
   const PRESETS = [
-    { id: 'wa3', group: 'Competition', name: '3 arrows · 120 s', note: 'End of three arrows: indoor rounds and individual matches', prep: 10, steps: [step('Shoot', 120, 30)], repeat: 0, between: 'tap' },
-    { id: 'wa6', group: 'Competition', name: '6 arrows · 240 s', note: 'End of six arrows outdoors', prep: 10, steps: [step('Shoot', 240, 30)], repeat: 0, between: 'tap' },
+    { id: 'wa3', group: 'Competition', name: '3 arrows · 120 s', note: '40 s per arrow: indoor rounds and individual matches', prep: 10, steps: [step('Shoot', 120, 30)], repeat: 0, between: 'tap' },
+    { id: 'wa3i', group: 'Competition', name: '3 arrows · 90 s', note: 'International WA rule, 30 s per arrow: indoor rounds and individual matches', prep: 10, steps: [step('Shoot', 90, 30)], repeat: 0, between: 'tap' },
+    { id: 'wa6', group: 'Competition', name: '6 arrows · 240 s', note: '40 s per arrow: ends of six outdoors', prep: 10, steps: [step('Shoot', 240, 30)], repeat: 0, between: 'tap' },
+    { id: 'wa6i', group: 'Competition', name: '6 arrows · 180 s', note: 'International WA rule, 30 s per arrow: ends of six outdoors', prep: 10, steps: [step('Shoot', 180, 30)], repeat: 0, between: 'tap' },
     { id: 'alt', group: 'Competition', name: 'Alternating · 20 s per arrow', note: 'Finals shot in turn, three arrows each', prep: 10, steps: turn(3), repeat: 0, between: 'tap' },
     { id: 'team', group: 'Competition', name: 'Team · 6 arrows in 120 s', note: 'Three archers, two arrows each', prep: 10, steps: [step('Shoot', 120, 30)], repeat: 0, between: 'tap' },
     { id: 'mixed', group: 'Competition', name: 'Mixed team · 4 arrows in 80 s', note: 'Two archers, two arrows each', prep: 10, steps: [step('Shoot', 80, 30)], repeat: 0, between: 'tap' },
@@ -28,6 +30,8 @@ const TimerView = (() => {
   ];
 
   const cfg = () => Store.state.timers;
+  /** Seconds for one end: the international WA rule gives 30 s per arrow, many national rules 40 s. Team ends keep their own time. */
+  const endSeconds = (round, perEnd) => (round && round.team && round.team.size > 1 && round.endSec ? round.endSec : perEnd * (cfg().perArrow === 30 ? 30 : 40));
   const all = () => [...PRESETS, ...cfg().own.map(p => ({ ...p, group: 'My timers' }))];
   const find = id => all().find(p => p.id === id) || null;
   const unitOf = p => p.between === 'tap' ? 'End' : 'Round';
@@ -38,7 +42,7 @@ const TimerView = (() => {
     const steps = p.steps.length === 1
       ? clock(p.steps[0].sec) + (p.steps[0].warn ? ` · amber at ${p.steps[0].warn} s` : '')
       : (() => {   // repeated pairs such as A/B/A/B read better folded
-        const names = [...new Set(p.steps.map(s => `${s.name} ${clock(s.sec)}`))];
+        const names = [...new Set(p.steps.map(s => `${tr(s.name)} ${clock(s.sec)}`))];
         return names.length < p.steps.length ? `${names.join(' / ')} × ${p.steps.length / names.length}` : names.join(' → ');
       })();
     return [p.prep ? `${p.prep} s ready` : null, steps, p.repeat ? `${p.repeat} ×` : p.between === 'tap' ? 'until stopped' : 'endless'].filter(Boolean).join(' · ');
@@ -175,7 +179,7 @@ const TimerView = (() => {
         digits.textContent = '0';
         fill.style.width = '100%';
         next.textContent = '';
-        actions.replaceChildren(big(`${tr('Start')} ${tr(unit).toLowerCase()} ${rep + 1}`, 'play', () => { rep++; startRep(); }, 'primary'), big('Close', 'close', () => close()));
+        actions.replaceChildren(big(`Start ${unit.toLowerCase()} ${rep + 1}`, 'play', () => { rep++; startRep(); }, 'primary'), big('Close', 'close', () => close()));
       } else {
         root.className = 'timer-run stop';
         label.textContent = tr('Finished');
@@ -222,9 +226,9 @@ const TimerView = (() => {
   /** Clock for the end being shot in a scoring session: the time the round's rules give, or the timer chosen last time. */
   function forSession(a) {
     const sp = Rounds.endSpec(a, a.cur), r = Rounds.ROUNDS[a.roundId] || {};
-    const sec = r.endSec && !r.stages && a.roundId !== 'free' ? r.endSec : sp.perEnd * 40;
+    const sec = endSeconds(r, sp.perEnd);
     const chosen = cfg().scoring && find(cfg().scoring);
-    const prog = chosen || { id: 'round', name: `${sp.perEnd} arrows · ${sec} s`, note: 'Time for one end of this round', prep: 10, steps: [step('Shoot', sec, Math.min(30, Math.round(sec / 4)))], repeat: 0, between: 'tap' };
+    const prog = chosen || { id: 'round', name: `${sp.perEnd} arrows · ${sec} s`, note: 'Time for one end of this round', prep: 10, steps: [step('Shoot', sec, sec > 60 ? 30 : Math.round(sec / 4))], repeat: 0, between: 'tap' };
     run(prog, { rep: a.cur + 1, pick: true, remember: true });
   }
 
@@ -291,6 +295,13 @@ const TimerView = (() => {
       section('Competition', PRESETS.filter(p => p.group === 'Competition'), 'Two beeps: to the line. One beep: shoot. Three beeps: time is up.'),
       section('Training', PRESETS.filter(p => p.group === 'Training'), 'Intervals run by themselves; adjust a copy to make your own.'),
       h('section', { class: 'card' },
+        h('div', { class: 'card-head' }, h('h3', null, 'Time per arrow'), h('p', { class: 'sub' }, 'For the clock offered while scoring and the times in the training plan')),
+        UI.seg([{ value: 40, label: '40 s per arrow' }, { value: 30, label: '30 s per arrow' }], cfg().perArrow === 30 ? 30 : 40,
+          v => { Store.update(st => { st.timers.perArrow = v; st.timers.scoring = null; }); App.render(); }),
+        h('p', { class: 'field-hint' }, cfg().perArrow === 30
+          ? 'International WA rule: 90 s for an end of three arrows, 180 s for six. Team and mixed team ends keep their own times.'
+          : '120 s for an end of three arrows, 240 s for six. Team and mixed team ends keep their own times.')),
+      h('section', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', null, 'Signals')),
         h('div', { class: 'stack tight' },
           UI.toggle('Sound', cfg().sound, set('sound')),
@@ -300,5 +311,5 @@ const TimerView = (() => {
         h('p', { class: 'field-hint' }, 'The screen stays on while a timer runs. If the phone is locked or the app is in the background, the clock keeps the right time but beeps can be late.')));
   }
 
-  return { view, run, edit, forSession, pickSheet, summary, PRESETS };
+  return { view, run, edit, forSession, pickSheet, summary, endSeconds, PRESETS };
 })();
