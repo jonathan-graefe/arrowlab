@@ -42,15 +42,57 @@ const UI = (() => {
     return h('div', null, row, (lowLabel || highLabel) && h('div', { class: 'rating-ends' }, h('span', null, lowLabel), h('span', null, highLabel)));
   }
 
-  const field = (label, control, hint) => h(label ? 'label' : 'div', { class: 'field' }, label && h('span', { class: 'field-label' }, label), control, hint && h('span', { class: 'field-hint' }, hint));
+  let fieldIds = 0;
+  function field(label, control, hint) {
+    // a dropdown opens a list of its own: it takes the field label as the list's title, and is not wrapped in a
+    // <label>, so that a tap on the hint text does not open it
+    const picker = !!(label && control && control.classList && control.classList.contains('select-btn'));
+    const name = label && h('span', { class: 'field-label' }, label);
+    if (picker) {
+      if (typeof label === 'string') control.dataset.title = label;
+      name.id = `field-${++fieldIds}`;
+      control.id = `${name.id}-value`;
+      control.setAttribute('aria-labelledby', `${name.id} ${control.id}`);
+    }
+    return h(label && !picker ? 'label' : 'div', { class: 'field' }, name, control, hint && h('span', { class: 'field-hint' }, hint));
+  }
 
   const input = (props) => h('input', { class: 'input', ...props });
-  /** options: [{value, label}], or grouped as [{group, options: [{value, label}]}] */
-  const select = (options, value, onchange) => {
-    const opt = o => h('option', { value: o.value, selected: String(o.value) === String(value) }, o.label);
-    return h('select', { class: 'input', onchange: e => onchange(e.target.value) },
-      options.map(o => o.options ? h('optgroup', { label: o.group }, o.options.map(opt)) : opt(o)));
-  };
+  /** Dropdown. options: [{value, label}], or grouped as [{group, options: [{value, label}]}]; onchange gets the value as text.
+   *  It opens the app's own list instead of the phone's built-in one, which cannot be styled: here the group
+   *  headings stand out and a long entry wraps with the same indent on every line. */
+  function select(options, value, onchange, title) {
+    const all = options.flatMap(o => (o.options ? o.options : [o]));
+    const grouped = options.some(o => o.options);
+    let current = String((all.find(o => String(o.value) === String(value)) || all[0] || { value: '' }).value);
+    const is = o => String(o.value) === current;
+    const button = h('button', { type: 'button', class: 'input select-btn', 'aria-haspopup': 'listbox', onclick: open });
+    const show = () => { const o = all.find(is); button.replaceChildren(h('span', { class: 'select-text' }, o ? o.label : ''), Icon('down')); };
+
+    function open() {
+      const pick = o => {
+        sh.close();
+        button.focus({ preventScroll: true });
+        if (!is(o)) { current = String(o.value); show(); onchange(current); }
+      };
+      const row = o => h('button', { type: 'button', class: 'menu-row' + (is(o) ? ' on' : ''), role: 'option', 'aria-selected': is(o) ? 'true' : 'false', onclick: () => pick(o) },
+        h('span', { class: 'menu-label' }, o.label), is(o) && Icon('check'));
+      const list = h('div', { class: 'menu-list' + (grouped ? '' : ' flat'), role: 'listbox' },
+        options.map(o => (o.options ? [h('div', { class: 'menu-group' }, o.group), o.options.map(row)] : row(o))));
+      const sh = sheet({ title: button.dataset.title || title || 'Choose', body: list });
+      sh.panel.classList.add('menu-sheet');
+      // open with the current choice in view
+      const on = list.querySelector('.menu-row.on'), box = list.parentNode;
+      if (on) {
+        const b = box.getBoundingClientRect(), r = on.getBoundingClientRect();
+        box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
+        on.focus({ preventScroll: true });
+      }
+    }
+
+    show();
+    return button;
+  }
 
   function toggle(label, checked, onChange) {
     const box = h('input', { type: 'checkbox', checked, onchange: e => onChange(e.target.checked) });
@@ -59,7 +101,13 @@ const UI = (() => {
 
   // ---------------------------------------------------------------- sheet
   function sheet({ title, body, actions }) {
-    const close = () => { backdrop.remove(); document.body.classList.remove('sheet-open'); };
+    const close = () => {
+      backdrop.remove();
+      document.removeEventListener('keydown', onKey);
+      // a dropdown list can sit on top of another sheet: the page stays locked until the last one is gone
+      if (!document.querySelector('.sheet-backdrop')) document.body.classList.remove('sheet-open');
+    };
+    const onKey = e => { if (e.key === 'Escape' && backdrop === document.body.querySelector('.sheet-backdrop:last-of-type')) { e.stopPropagation(); close(); } };
     const panel = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('div', { class: 'sheet-head' }, h('h2', null, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, Icon('close'))),
       h('div', { class: 'sheet-body' }, body),
@@ -67,6 +115,7 @@ const UI = (() => {
     const backdrop = h('div', { class: 'sheet-backdrop', onclick: e => { if (e.target === backdrop) close(); } }, panel);
     document.body.append(backdrop);
     document.body.classList.add('sheet-open');
+    document.addEventListener('keydown', onKey);
     return { close, panel };
   }
 

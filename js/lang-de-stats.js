@@ -112,4 +112,5 @@ I18n.register('de', {
   'Indoor bow': 'Hallenbogen', 'Outdoor bow': 'Freiluftbogen', 'Plan': 'Plan',
   'Vertical triple: Top, Middle, Bottom': 'Dreifach vertikal: Oben, Mitte, Unten',
   'Triangle (Vegas): Bottom left, Top, Bottom right': 'Dreieck (Vegas): Unten links, Oben, Unten rechts',
+  'Zoom in': 'Vergrößern', 'Zoom out': 'Verkleinern', 'Show the whole picture': 'Ganzes Bild zeigen',
 });

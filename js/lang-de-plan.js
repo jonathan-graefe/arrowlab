@@ -203,7 +203,7 @@ I18n.register('de', {
   'Again': 'Nochmal', 'Adjust': 'Anpassen', 'Start end {n}': 'Passe {n} starten', 'Start round {n}': 'Runde {n} starten',
   'Choose a timer': 'Timer wählen', 'Time for one end of this round': 'Zeit für eine Passe dieser Runde',
   'Runs until you stop it.': 'Läuft, bis du stoppst.', 'Name of the step': 'Name des Schritts', 'Step {n}: name': 'Schritt {n}: Name', 'Remove step {n}': 'Schritt {n} entfernen', 'Step {n}': 'Schritt {n}',
-  'Amber from': 'Gelb ab', 'Colour': 'Farbe', 'Edit timer': 'Timer bearbeiten', 'New timer': 'Neuer Timer', 'e.g. Finals practice': 'z. B. Finaltraining', 'Get ready (s)': 'Vorlauf (s)',
+  'Amber from': 'Gelb ab', 'Colour': 'Farbe', 'Choose': 'Auswählen', 'Exercise': 'Übung', 'Edit timer': 'Timer bearbeiten', 'New timer': 'Neuer Timer', 'e.g. Finals practice': 'z. B. Finaltraining', 'Get ready (s)': 'Vorlauf (s)',
   'Two beeps start it, one beep starts the first step. 0 = start at once.': 'Zwei Töne starten den Vorlauf, ein Ton den ersten Schritt. 0 = sofort starten.',
   'Steps': 'Schritte', '+ Add step': '+ Schritt',
   '“Amber from” turns a green step amber for its last seconds, like the 30-second light. 0 = off.': '„Gelb ab“ färbt einen grünen Schritt in den letzten Sekunden gelb, wie die 30-Sekunden-Ampel. 0 = aus.',

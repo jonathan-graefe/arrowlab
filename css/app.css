@@ -44,11 +44,14 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { -webkit-text-size-adjust: 100%; overflow-x: hidden; }
+/* The page itself is the only thing that scrolls. Overflow is set on body alone so that it applies to the
+   viewport: with overflow on html as well, body becomes a scroll box of its own that never overflows, and
+   "contain" on such a box makes Chrome swallow every swipe instead of scrolling the page.
+   "contain" on html only switches off pull-to-refresh, so a downward drag cannot reload a round in progress. */
+html { -webkit-text-size-adjust: 100%; overscroll-behavior-y: contain; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  overscroll-behavior-y: contain;
   overflow-x: hidden;
 }
 body.sheet-open { overflow: hidden; }
@@ -387,7 +390,7 @@ textarea.input { resize: vertical; }
 .sheet { background: var(--surface); width: 100%; max-width: 560px; max-height: 90vh; max-height: 90dvh; border-radius: 20px 20px 0 0; display: flex; flex-direction: column; animation: rise .2s ease-out; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 16px 8px; }
 .sheet-head .icon-btn { box-shadow: none; background: var(--surface-2); font-size: 15px; width: 36px; height: 36px; }
-.sheet-body { overflow-y: auto; padding: 6px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
 .sheet-actions { display: flex; gap: 8px; padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sheet-actions .btn { flex: 1 1 auto; }
 @keyframes fade { from { opacity: 0; } }
@@ -572,3 +575,39 @@ h2, h3 { font-weight: 600; letter-spacing: -.005em; }
 /* longer words in other languages: break rather than clip */
 .tile-label, .badge-name, .field-label, .seg-btn, .btn { hyphens: auto; overflow-wrap: anywhere; }
 .seg-btn { white-space: normal; line-height: 1.15; }
+
+/* ---- dropdown: a button that opens the app's own list ---- */
+.select-btn { display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer; }
+.select-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.select-btn svg { flex: none; width: 16px; height: 16px; color: var(--text-2); }
+.menu-sheet .sheet-body { padding-top: 0; padding-bottom: calc(8px + env(safe-area-inset-bottom)); gap: 0; }
+.menu-list { display: flex; flex-direction: column; margin: 0 -16px; }
+/* headings: a tinted band that stays in view while its entries scroll */
+.menu-group { position: sticky; top: 0; z-index: 1; padding: 9px 16px; background: var(--surface-2); color: var(--text);
+  font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+/* entries: the text is a block of its own, so a second line starts where the first one did */
+.menu-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 13px 16px 13px 30px; border: 0; border-top: 1px solid var(--line);
+  background: none; color: var(--text); font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+.menu-list.flat .menu-row { padding-left: 16px; }
+.menu-group + .menu-row, .menu-list > .menu-row:first-child { border-top: 0; }
+.menu-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.menu-row svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.menu-row.on { color: var(--accent); font-weight: 650; }
+.menu-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .menu-row:hover { background: var(--surface-2); } }
+
+/* ---- group pictures that can be zoomed and moved ---- */
+/* on the whole picture one finger scrolls the page; once zoomed in, the picture takes the finger */
+.zoom { position: relative; overflow: hidden; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
+.zoom.zoomed { touch-action: none; cursor: grab; }
+.zoom.zoomed.dragging { cursor: grabbing; }
+.spots-pic.zoom { border-radius: 12px; align-self: start; line-height: 0; }
+.zoom-btns { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+.zoom-btn { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(18, 19, 21, .62); color: #fff; cursor: pointer; touch-action: manipulation; }
+.zoom-btn svg { width: 18px; height: 18px; }
+.zoom-btn:disabled { opacity: .35; cursor: default; }
+.zoom-btn.fit:disabled { visibility: hidden; }
+.zoom-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.zoom.compact .zoom-btns { right: 6px; bottom: auto; top: 6px; }
+.zoom.compact .zoom-btn { width: 30px; height: 30px; border-radius: 9px; }

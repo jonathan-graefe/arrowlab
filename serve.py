@@ -21,6 +21,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()
 
+    def send_head(self):
+        # only the app itself is served: hidden files and folders (.git, .claude) stay private
+        if any(part.startswith('.') for part in self.path.split('?')[0].split('/') if part):
+            self.send_error(404)
+            return None
+        return super().send_head()
+
     def log_message(self, fmt, *args):
         pass
 

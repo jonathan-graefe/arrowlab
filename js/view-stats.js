@@ -27,7 +27,7 @@ const StatsView = (() => {
       UI.seg([{ value: 'scores', label: 'Scores' }, { value: 'groups', label: 'Groups' }, { value: 'load', label: 'Load' }, { value: 'strength', label: 'Strength' }, { value: 'log', label: 'Log' }],
         f.tab, v => { f.tab = v; App.render(); }, 'tabs'),
       h('div', { class: 'filters' },
-        roundScoped ? UI.select(choice, f.round, v => { f.round = v; App.render(); }) : null,
+        roundScoped ? UI.select(choice, f.round, v => { f.round = v; App.render(); }, 'Round') : null,
         UI.seg(PERIODS, f.period, v => { f.period = v; App.render(); })),
       tabs[f.tab](st, from));
   }
@@ -185,7 +185,7 @@ const StatsView = (() => {
     const out = [];
 
     out.push(Charts.card('Where your arrows land', `Last ${recent.length} plotted session${recent.length > 1 ? 's' : ''} · ${g ? g.n : 0} arrows · cross = centre, ellipse = 2σ`,
-      [h('div', { class: 'target-wrap' }, Target.render(face, { arrows: arrows.map(a => ({ ...a, dim: true })), dia, group: g, zoom: g && g.r95 + g.offset < Rounds.ringWidth(face) * 3 ? 'gold' : 'full' })),
+      [Target.zoomable(Target.render(face, { arrows: arrows.map(a => ({ ...a, dim: true })), dia, group: g, zoom: g && g.r95 + g.offset < Rounds.ringWidth(face) * 3 ? 'gold' : 'full' })),
         g ? UI.rows([
           ['Centre of all arrows', `${U.fmt(g.offset, 1)} cm`, g.offset > sigma * 0.2 ? `towards ${g.clock} o’clock — ${U.fmt(Math.abs(g.mx), 1)} cm ${g.mx >= 0 ? 'right' : 'left'}, ${U.fmt(Math.abs(g.my), 1)} cm ${g.my >= 0 ? 'high' : 'low'}` : 'well centred'],
           lost.length ? ['Points lost to off-centre groups', `${U.fmt(U.mean(lost), 1)} per round`, 'what the same groups would have scored if centred'] : null,
@@ -320,7 +320,7 @@ const StatsView = (() => {
       if (!exs[f.exercise]) f.exercise = ids[0];
       const ex = exs[f.exercise];
       out.push(Charts.card('Progression', 'Heaviest set per session',
-        [UI.select(ids.map(id => ({ value: id, label: exs[id].name })), f.exercise, v => { f.exercise = v; App.render(); }),
+        [UI.select(ids.map(id => ({ value: id, label: exs[id].name })), f.exercise, v => { f.exercise = v; App.render(); }, 'Exercise'),
           Charts.line({ series: [{ name: ex.name, color: C1, points: ex.pts.map((p, x) => ({ x, y: p.kg })) }], ticks: Charts.spreadTicks(ex.pts.length, i => U.fmtDate(ex.pts[i].date), 4),
             tipTitle: i => U.fmtDate(ex.pts[i].date), yFmt: v => U.fmt(v, v % 1 ? 1 : 0) + ' kg', height: 170 })],
         { head: ['Date', 'Top set (kg)'], rows: ex.pts.map(p => [U.fmtDate(p.date), p.kg]).reverse() }));

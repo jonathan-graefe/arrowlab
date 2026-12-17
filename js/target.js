@@ -36,16 +36,26 @@ const Target = (() => {
 
   /** Arrow marks. In group pictures to-scale marks are see-through, so sixty fat indoor shafts still show where the group is dense. */
   function arrowDots(arrows, V, dia, plotting) {
-    const g = s('g');
+    const g = s('g'), mode = marksMode(), real = (dia || 0) / 20;
     // pictures that pool several sessions (hundreds of arrows) are density pictures: always small dots
     const pooled = !plotting && arrows.length > 100;
-    const r = pooled ? V * 0.017 : markRadius(V, dia, plotting ? 0.021 : 0.017);
+    // k is the zoom factor of the picture: plain dots keep their size on the screen, so zooming in pulls a dense
+    // group apart, while to-scale marks keep the real shaft diameter and grow with the face
+    const radius = k => (pooled || mode === 'small' ? V * 0.017 / k : mode === 'large' ? V * 0.034 / k : Math.max(real, V * (plotting ? 0.021 : 0.017) / k));
     // see-through only where the real shaft is larger than a plain dot; thin shafts on a big face stay solid dots
-    const cls = 'arrow' + (!plotting && !pooled && marksMode() === 'scale' && (dia || 0) / 20 > V * 0.017 ? ' scale' : '');
+    const seeThrough = k => !plotting && !pooled && mode === 'scale' && real > V * 0.017 / k;
+    const dots = [];
     for (const a of arrows) {
       if (a.px == null) continue;
-      g.append(s('circle', { cx: a.px, cy: -a.py, r, class: cls + (a.cur ? ' cur' : '') + (a.dim ? ' dim' : '') }));
+      dots.push(g.appendChild(s('circle', { cx: a.px, cy: -a.py, class: 'arrow' + (a.cur ? ' cur' : '') + (a.dim ? ' dim' : '') })));
     }
+    let clear = null;
+    g.zoomTo = k => {
+      const r = radius(k), st = seeThrough(k);
+      for (const c of dots) { c.setAttribute('r', r); if (st !== clear) c.classList.toggle('scale', st); }
+      clear = st;
+    };
+    g.zoomTo(1);
     return g;
   }
 
@@ -55,9 +65,14 @@ const Target = (() => {
     const deg = -g.ellipse.angle * 180 / Math.PI;
     el.append(s('ellipse', { cx: g.mx, cy: -g.my, rx: 2 * g.ellipse.a, ry: 2 * g.ellipse.b, transform: `rotate(${deg} ${g.mx} ${-g.my})`,
       class: 'ellipse', 'vector-effect': 'non-scaling-stroke' }));
-    const c = V * 0.05;
-    el.append(s('path', { d: `M${g.mx - c},${-g.my}H${g.mx + c}M${g.mx},${-g.my - c}V${-g.my + c}`, class: 'mpi-halo', 'vector-effect': 'non-scaling-stroke' }));
-    el.append(s('path', { d: `M${g.mx - c},${-g.my}H${g.mx + c}M${g.mx},${-g.my - c}V${-g.my + c}`, class: 'mpi', 'vector-effect': 'non-scaling-stroke' }));
+    const halo = s('path', { class: 'mpi-halo', 'vector-effect': 'non-scaling-stroke' }), mark = s('path', { class: 'mpi', 'vector-effect': 'non-scaling-stroke' });
+    el.append(halo, mark);
+    // the cross keeps its size on the screen when the picture is zoomed
+    el.zoomTo = k => {
+      const c = V * 0.05 / k, d = `M${g.mx - c},${-g.my}H${g.mx + c}M${g.mx},${-g.my - c}V${-g.my + c}`;
+      halo.setAttribute('d', d); mark.setAttribute('d', d);
+    };
+    el.zoomTo(1);
     return el;
   }
 
@@ -67,8 +82,9 @@ const Target = (() => {
     const svg = s('svg', { viewBox: `${-V} ${-V} ${2 * V} ${2 * V}`, class: 'target', role: 'img', 'aria-label': face.name });
     svg.append(s('rect', { x: -V, y: -V, width: 2 * V, height: 2 * V, class: 'target-bg' }));
     svg.append(faceGroup(face));
-    if (opts.arrows) svg.append(arrowDots(opts.arrows, V, opts.dia, !!opts.plotting));
-    if (opts.group) svg.append(groupOverlay(opts.group, V));
+    svg.zoomLayers = [];
+    if (opts.arrows) svg.zoomLayers.push(svg.appendChild(arrowDots(opts.arrows, V, opts.dia, !!opts.plotting)));
+    if (opts.group) svg.zoomLayers.push(svg.appendChild(groupOverlay(opts.group, V)));
     return svg;
   }
 
@@ -92,12 +108,149 @@ const Target = (() => {
     const svg = s('svg', { viewBox: `${b.x0 * R} ${-b.y1 * R} ${(b.x1 - b.x0) * R} ${(b.y1 - b.y0) * R}`, class: 'target spots ' + layoutKey, role: 'img',
       'aria-label': `${lay.name}: ${lay.labels.join(', ')}` });
     svg.append(s('rect', { x: b.x0 * R, y: -b.y1 * R, width: (b.x1 - b.x0) * R, height: (b.y1 - b.y0) * R, class: 'target-bg' }));
+    svg.zoomLayers = [];
     lay.at.forEach(([x, y], i) => {
-      const g = s('g', { transform: `translate(${x * R} ${-y * R})` }, faceGroup(face), arrowDots(arrows.filter(a => a.spot === i), V, opts.dia, false));
-      if (opts.groups && opts.groups[i]) g.append(groupOverlay(opts.groups[i], V));
+      const g = s('g', { transform: `translate(${x * R} ${-y * R})` }, faceGroup(face));
+      svg.zoomLayers.push(g.appendChild(arrowDots(arrows.filter(a => a.spot === i), V, opts.dia, false)));
+      if (opts.groups && opts.groups[i]) svg.zoomLayers.push(g.appendChild(groupOverlay(opts.groups[i], V)));
       svg.append(g);
     });
     return svg;
+  }
+
+  /**
+   * Wraps a target picture so that it can be zoomed and moved.
+   *   two fingers: pinch to zoom, and the picture follows the fingers
+   *   one finger:  moves the picture once it is zoomed in; on the whole picture it scrolls the page as usual
+   *   double tap:  zooms in on that point, or back out to the whole picture
+   *   mouse:       drag, double-click, pinch on a trackpad (Ctrl + wheel); the buttons do the same without gestures
+   * opts: { cls: class of the wrapper, compact: only the "whole picture" button, for small pictures }
+   */
+  function zoomable(svg, opts = {}) {
+    const [x0, y0, w0, h0] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+    const MAX = U.clamp(w0 / 2, 4, 40);              // closest view: about 2 cm of the face across the picture
+    let k = 1, cx = x0 + w0 / 2, cy = y0 + h0 / 2;   // zoom factor and the centre of the visible part
+
+    const button = (icon, label, cls, fn) => h('button', { type: 'button', class: 'zoom-btn ' + cls, 'aria-label': label, onclick: fn }, Icon(icon));
+    // quick taps add up: each one starts from where the running zoom is heading, not from where it happens to be
+    const fitBtn = button('fit', 'Show the whole picture', 'fit', () => glide(1));
+    const inBtn = button('plus', 'Zoom in', 'in', () => glide((goal || k) * 1.7));
+    const outBtn = button('minus', 'Zoom out', 'out', () => glide((goal || k) / 1.7));
+    const wrap = h('div', { class: (opts.cls || 'target-wrap') + ' zoom' + (opts.compact ? ' compact' : '') }, svg,
+      h('div', { class: 'zoom-btns' }, fitBtn, opts.compact ? null : [inBtn, outBtn]));
+
+    function apply() {
+      const w = w0 / k, hh = h0 / k;
+      cx = U.clamp(cx, x0 + w / 2, x0 + w0 - w / 2);
+      cy = U.clamp(cy, y0 + hh / 2, y0 + h0 - hh / 2);
+      svg.setAttribute('viewBox', `${cx - w / 2} ${cy - hh / 2} ${w} ${hh}`);
+      for (const layer of svg.zoomLayers || []) layer.zoomTo(k);
+      const zoomed = k > 1.001;
+      wrap.classList.toggle('zoomed', zoomed);
+      fitBtn.disabled = !zoomed; outBtn.disabled = !zoomed; inBtn.disabled = k >= MAX - 0.001;
+    }
+    /** Zooms to factor nk and keeps the point under the screen position (px, py) where it is. */
+    function zoomAt(nk, px, py) {
+      const r = svg.getBoundingClientRect();
+      const fx = r.width ? U.clamp((px - r.left) / r.width, 0, 1) : 0.5, fy = r.height ? U.clamp((py - r.top) / r.height, 0, 1) : 0.5;
+      const sx = cx + (fx - 0.5) * w0 / k, sy = cy + (fy - 0.5) * h0 / k;
+      k = U.clamp(nk, 1, MAX);
+      cx = sx - (fx - 0.5) * w0 / k; cy = sy - (fy - 0.5) * h0 / k;
+      apply();
+    }
+    function moveBy(dx, dy) {
+      const r = svg.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      cx -= dx / r.width * w0 / k; cy -= dy / r.height * h0 / k;
+      apply();
+    }
+    /** A short eased zoom for buttons and double taps; (px, py) defaults to the middle of the picture. */
+    let gliding = 0, goal = null;                    // goal: the zoom factor a running glide is heading for
+    const halt = () => { gliding++; goal = null; };  // a gesture takes over from a running glide
+    function glide(target, px, py) {
+      const r = svg.getBoundingClientRect(), from = k, to = U.clamp(target, 1, MAX), run = ++gliding, t0 = performance.now();
+      if (px == null) { px = r.left + r.width / 2; py = r.top + r.height / 2; }
+      goal = to;
+      const finish = () => { if (run === gliding) { zoomAt(to, px, py); goal = null; gliding++; } };
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+      const step = () => {
+        if (run !== gliding) return;
+        const t = (performance.now() - t0) / 180;
+        if (t >= 1) { finish(); return; }
+        zoomAt(from * Math.pow(to / from, 1 - (1 - t) * (1 - t)), px, py);
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      setTimeout(finish, 240);                       // lands on the goal even where animation frames are held back
+    }
+    const toggle = (px, py) => glide((goal || k) > 1.001 ? 1 : Math.min(MAX, 3), px, py);
+    const onControls = e => !!(e.target.closest && e.target.closest('.zoom-btns'));
+
+    // ---- touch
+    let touch = null, tap = null, lastTap = null, lastTouch = 0;
+    const at = t => ({ x: t.clientX, y: t.clientY });
+    const pair = ts => { const a = at(ts[0]), b = at(ts[1]); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }; };
+    wrap.addEventListener('touchstart', e => {
+      lastTouch = Date.now();
+      if (onControls(e)) { touch = tap = null; return; }
+      halt();
+      if (e.touches.length === 2) { touch = { two: true, ...pair(e.touches) }; tap = null; e.preventDefault(); }
+      else if (e.touches.length === 1) { const p = at(e.touches[0]); tap = { ...p, t: e.timeStamp, still: true }; touch = k > 1.001 ? { two: false, ...p } : null; }
+      else touch = tap = null;
+    }, { passive: false });
+    wrap.addEventListener('touchmove', e => {
+      if (tap && e.touches.length === 1 && Math.hypot(e.touches[0].clientX - tap.x, e.touches[0].clientY - tap.y) > 10) tap.still = false;
+      if (!touch) return;
+      if (touch.two && e.touches.length >= 2) {
+        const n = pair(e.touches);
+        if (e.cancelable) e.preventDefault();
+        moveBy(n.x - touch.x, n.y - touch.y);
+        zoomAt(k * n.d / touch.d, n.x, n.y);
+        touch = { two: true, ...n };
+      } else if (!touch.two && e.touches.length === 1) {
+        const n = at(e.touches[0]);
+        if (e.cancelable) e.preventDefault();
+        moveBy(n.x - touch.x, n.y - touch.y);
+        touch = { two: false, ...n };
+      }
+    }, { passive: false });
+    wrap.addEventListener('touchend', e => {
+      lastTouch = Date.now();
+      if (e.touches.length === 1) { touch = k > 1.001 ? { two: false, ...at(e.touches[0]) } : null; tap = null; return; }   // one finger of a pinch stays down: carry on moving
+      if (e.touches.length) return;
+      touch = null;
+      if (k < 1.04 && k > 1) glide(1);                // a pinch that ends almost at the whole picture snaps back to it
+      if (tap && tap.still && e.timeStamp - tap.t < 300) {
+        if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 40) {
+          if (e.cancelable) e.preventDefault();       // no click or double-click on top of the double tap
+          toggle(tap.x, tap.y); lastTap = null;
+        } else lastTap = { x: tap.x, y: tap.y, t: e.timeStamp };
+      }
+      tap = null;
+    });
+    wrap.addEventListener('touchcancel', () => { touch = tap = null; });
+
+    // ---- mouse and trackpad (a touch also sends mouse events afterwards: those are ignored)
+    const fromTouch = () => Date.now() - lastTouch < 800;
+    wrap.addEventListener('mousedown', e => {
+      if (e.button || fromTouch() || onControls(e) || k <= 1.001) return;
+      let last = at(e);
+      halt();
+      const move = ev => { moveBy(ev.clientX - last.x, ev.clientY - last.y); last = at(ev); };
+      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); wrap.classList.remove('dragging'); };
+      window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+      wrap.classList.add('dragging');
+      e.preventDefault();
+    });
+    wrap.addEventListener('dblclick', e => { if (!fromTouch() && !onControls(e)) toggle(e.clientX, e.clientY); });
+    wrap.addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;                         // a plain wheel keeps scrolling the page
+      e.preventDefault(); halt();
+      zoomAt(k * Math.exp(-e.deltaY * 0.012), e.clientX, e.clientY);
+    }, { passive: false });
+
+    apply();
+    return wrap;
   }
 
   /**
@@ -161,5 +314,5 @@ const Target = (() => {
     return wrap;
   }
 
-  return { render, renderSpots, spotMap, plotter, viewRadius, markRadius };
+  return { render, renderSpots, spotMap, plotter, zoomable, viewRadius, markRadius };
 })();

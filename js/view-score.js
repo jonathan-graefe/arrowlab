@@ -437,7 +437,7 @@ const ScoreView = (() => {
     const lay = Rounds.spotsOf(s), spotRows = Stats.bySpot(s);
     const spotCard = !spotRows ? null : Charts.card('Spot by spot', `${lay.name} · every arrow on its own spot`,
       [h('div', { class: 'spots-view ' + s.spots },
-        h('div', { class: 'spots-pic' }, Target.renderSpots(face, s.spots, Stats.flat(s), { dia: s.arrowDiaMm, groups: spotRows.map(x => x.group) })),
+        Target.zoomable(Target.renderSpots(face, s.spots, Stats.flat(s), { dia: s.arrowDiaMm, groups: spotRows.map(x => x.group) }), { cls: 'spots-pic', compact: true }),
         h('div', { class: 'spots-stats' }, spotRows.map(x => h('div', { class: 'spot-stat' },
           h('b', null, x.label),
           h('span', null, `avg ${U.fmt(x.avg, 2)} · ${x.tens} × 10` + (hasX ? ` · ${x.xs} X` : '')),
@@ -459,7 +459,7 @@ const ScoreView = (() => {
       const g = Stats.group(seg.arrows);
       if (!g) return null;
       return Charts.card(multi ? `Group at ${seg.distance} m` : isTeam ? 'Group — my arrows' : 'Group', `${g.n} plotted arrows · cross = group centre, ellipse = 2σ`,
-        [h('div', { class: 'target-wrap' }, Target.render(seg.face, { arrows: seg.arrows, dia: s.arrowDiaMm, group: g, zoom: g.r95 + g.offset < Rounds.ringWidth(seg.face) * 3 ? 'gold' : 'full' })),
+        [Target.zoomable(Target.render(seg.face, { arrows: seg.arrows, dia: s.arrowDiaMm, group: g, zoom: g.r95 + g.offset < Rounds.ringWidth(seg.face) * 3 ? 'gold' : 'full' })),
           UI.tiles(
             UI.tile('Precision', `${U.fmt(Stats.mrad(g.sigma, seg.distance), 2)} mrad`, `σ ${U.fmt(g.sigma, 1)} cm at ${seg.distance} m`),
             UI.tile('Centre offset', `${U.fmt(g.offset, 1)} cm`, g.offset > g.sigma * 0.25 ? `towards ${g.clock} o’clock` : 'well centred'),
