@@ -23,6 +23,7 @@ const Store = (() => {
       strengthDays: [0, 2],
       volume: 1,                  // multiplier on arrow counts
     },
+    timers: { own: [], sound: true, vibrate: true, warnBeep: false, countdown: false, scoring: null },   // own timer programmes and signal settings
     sessions: [],                 // scored and unscored shooting sessions
     strength: [],                 // strength / conditioning logs
     done: {},                     // planRef -> true for items ticked off without a log
@@ -67,6 +68,8 @@ const Store = (() => {
     if (!g || !Array.isArray(g.bows) || !g.bows.length || !Array.isArray(g.arrows) || !g.arrows.length) out.gear = gearDefaults(data.profile || {});
     else out.gear = { ...d.gear, ...g, use: { ...d.gear.use, ...(g.use || {}) }, log: g.log || [] };
     ['drawWeightLbs', 'arrowDiaOutdoorMm', 'arrowDiaIndoorMm'].forEach(k => delete out.profile[k]);   // live in gear now
+    out.timers = { ...d.timers, ...(data.timers || {}) };
+    if (!Array.isArray(out.timers.own)) out.timers.own = [];
     if (!Array.isArray(out.plan.events)) out.plan.events = [];
     if (out.plan.eventDate) out.plan.events.push({ id: 'ev-' + out.plan.eventDate, name: out.plan.eventName || 'Competition', date: out.plan.eventDate, priority: 'A', roundId: null });
     delete out.plan.eventName; delete out.plan.eventDate;                                             // the single "next competition" became the calendar

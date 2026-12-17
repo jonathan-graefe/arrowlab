@@ -14,8 +14,9 @@ const StatsView = (() => {
     if (!f.round || !Rounds.ROUNDS[f.round]) f.round = goals[st.plan.focus === 'indoor' ? 'indoor' : 'outdoor'];
     // the two goal rounds, plus every other format that has a complete round logged
     const shot = new Set(st.sessions.filter(s => s.kind === 'score').map(s => s.roundId));
+    const complete = new Set(st.sessions.filter(s => s.kind === 'score' && Stats.totals(s).complete).map(s => s.roundId));
     const choice = Rounds.MENU.filter(m => m.group !== 'Practice').map(m => ({ group: m.group,
-      options: m.ids.filter(id => Rounds.ROUNDS[id].full && (id === goals.indoor || id === goals.outdoor || id === f.round || shot.has(id))).map(id => ({ value: id, label: Rounds.ROUNDS[id].name })) }))
+      options: m.ids.filter(id => (Rounds.ROUNDS[id].full || Rounds.ROUNDS[id].team) && (id === goals.indoor || id === goals.outdoor || id === f.round || (Rounds.ROUNDS[id].team ? complete.has(id) : shot.has(id)))).map(id => ({ value: id, label: Rounds.ROUNDS[id].name })) }))
       .filter(m => m.options.length);
     const from = f.period ? U.addDays(U.today(), -f.period) : null;
     const tabs = { scores, groups, load, strength, log };
@@ -31,6 +32,20 @@ const StatsView = (() => {
   }
 
   // ---------------------------------------------------------------- scores
+
+  /** Won / lost record and average margin for match rounds. */
+  function matchTiles(list) {
+    const res = list.map(s => Stats.match(s)).filter(Boolean);
+    if (!res.length) return [];
+    const won = res.filter(m => m.result === 'win').length, lost = res.filter(m => m.result === 'loss').length;
+    const margins = res.filter(m => m.them != null).map(m => m.us - m.them);
+    const mine = res.filter(m => m.size > 1 && m.members[0] && m.members[0].n).map(m => m.members[0].avg);
+    return [
+      won + lost ? UI.tile('Matches won', `${won} of ${won + lost}`, U.pct(won / (won + lost))) : null,
+      margins.length ? UI.tile('Average margin', U.signed(U.mean(margins), 1), `points against the opponent · ${margins.length} match${margins.length === 1 ? '' : 'es'}`) : null,
+      mine.length ? UI.tile('My arrows', U.fmt(U.mean(mine), 2), 'average arrow in team matches') : null,
+    ];
+  }
 
   function scores(st, from) {
     const r = Rounds.ROUNDS[f.round], face = Rounds.FACES[Rounds.stagesOf(r)[0].face], goal = Rounds.goalFor(st.profile, r.id);
@@ -58,7 +73,8 @@ const StatsView = (() => {
       goal ? UI.tile(`Chance of ${goal}`, isFinite(chance) ? (chance < 0.005 ? '< 1%' : U.pct(chance)) : '–', 'per round, from recent spread') : null,
       UI.tile(outdoor ? '10s per round' : '10s per round', U.fmt(U.mean(T.map(t => t.tens)), 1), U.pct(U.sum(T.map(t => t.tens)) / (n * T.length)) + ' of arrows'),
       outdoor ? UI.tile('X per round', U.fmt(U.mean(T.map(t => t.xs)), 1), U.pct(U.sum(T.map(t => t.xs)) / (n * T.length)) + ' of arrows')
-        : UI.tile('9s per round', U.fmt(U.mean(T.map(t => t.nines)), 1), `${U.fmt(U.mean(T.map(t => n - t.tens - t.nines)), 1)} below 9`)));
+        : UI.tile('9s per round', U.fmt(U.mean(T.map(t => t.nines)), 1), `${U.fmt(U.mean(T.map(t => n - t.tens - t.nines)), 1)} below 9`),
+      ...matchTiles(list)));
 
     out.push(Charts.card('Round scores', goal ? `${r.name} · goal ${goal}` : r.name,
       [Charts.legend([{ name: 'Round score', color: C1 }, { name: '5-round average', color: C2 }]),
@@ -146,9 +162,9 @@ const StatsView = (() => {
     }
     const n = Rounds.arrowsIn(r);
     const recent = list.slice(-8);
-    const arrows = recent.flatMap(s => Stats.flat(s)).filter(a => a.px != null);
+    const arrows = recent.flatMap(s => Stats.own(s)).filter(a => a.px != null);
     const g = Stats.group(arrows);
-    const per = list.map(s => ({ s, g: Stats.group(Stats.flat(s)) })).filter(x => x.g && x.g.n >= 12);
+    const per = list.map(s => ({ s, g: Stats.group(Stats.own(s)) })).filter(x => x.g && x.g.n >= 12);
     const pool = key => { let num = 0, den = 0; per.forEach(x => { num += x.g[key] ** 2 * (x.g.n - 1); den += x.g.n - 1; }); return den ? Math.sqrt(num / den) : NaN; };
     const sigma = pool('sigma'), sx = pool('sx'), sy = pool('sy');
     const mr = Stats.mrad(sigma, r.distance);
@@ -159,7 +175,7 @@ const StatsView = (() => {
       : ratio > 1.2 ? ['Taller than wide', 'Vertical errors dominate. Usual suspects: changing anchor or peep alignment, uneven pressure into the wall, a dropping bow arm, and at 50 m differences in arrow speed.']
       : ratio < 0.83 ? ['Wider than tall', 'Horizontal errors dominate. Usual suspects: bow-hand torque, the bubble not level, pulling sideways through the release, and outdoors the wind.']
       : ['Round group', 'Horizontal and vertical errors are balanced, so precision is limited by how steady the whole shot is rather than by one specific fault.'];
-    const lost = per.filter(x => Stats.totals(x.s).complete && Rounds.ROUNDS[x.s.roundId].full).map(x => Stats.centredScore(x.s).total - Stats.totals(x.s).total);
+    const lost = per.filter(x => Stats.totals(x.s).complete && Rounds.ROUNDS[x.s.roundId].full && Stats.centredScore(x.s)).map(x => Stats.centredScore(x.s).total - Stats.totals(x.s).total);
     const goals = Rounds.goalRounds(st.profile);
     const other = Rounds.ROUNDS[r.env === 'indoor' ? goals.outdoor : goals.indoor];      // the goal round of the other season
     const otherScore = Stats.model(Rounds.FACES[other.face], mr * other.distance / 10, Gear.dia(st, other.env)).mean * Rounds.arrowsIn(other);
@@ -171,6 +187,21 @@ const StatsView = (() => {
           ['Centre of all arrows', `${U.fmt(g.offset, 1)} cm`, g.offset > sigma * 0.2 ? `towards ${g.clock} o’clock — ${U.fmt(Math.abs(g.mx), 1)} cm ${g.mx >= 0 ? 'right' : 'left'}, ${U.fmt(Math.abs(g.my), 1)} cm ${g.my >= 0 ? 'high' : 'low'}` : 'well centred'],
           lost.length ? ['Points lost to off-centre groups', `${U.fmt(U.mean(lost), 1)} per round`, 'what the same groups would have scored if centred'] : null,
         ]) : null]));
+
+    // triple faces: does one spot score or sit differently from the others?
+    const spots = Stats.spotProfile(list);
+    if (spots) {
+      const lay = Rounds.SPOTS[spots.layout], rows = spots.rows.filter(x => x.n);
+      const top = Math.max(...rows.map(x => x.avg)), weak = rows.reduce((a, b) => (a.avg <= b.avg ? a : b)), gap = top - weak.avg;
+      const where = x => x.plotted < 6 ? 'not enough plotted arrows' : Math.hypot(x.dx, x.dy) < 0.1 ? 'on your centre'
+        : [Math.abs(x.dy) >= 0.05 ? `${U.fmt(Math.abs(x.dy), 1)} cm ${x.dy > 0 ? 'high' : 'low'}` : null, Math.abs(x.dx) >= 0.05 ? `${U.fmt(Math.abs(x.dx), 1)} cm ${x.dx > 0 ? 'right' : 'left'}` : null].filter(Boolean).join(', ');
+      out.push(Charts.card('Spot by spot', `${lay.name} · ${U.fmt(U.sum(rows.map(x => x.n)))} arrows · position relative to the centre of each session`,
+        [UI.rows(rows.map(x => [x.label, `avg ${U.fmt(x.avg, 2)}`, where(x) + (isFinite(x.sigma) ? ` · σ ${U.fmt(x.sigma, 1)} cm` : '')])),
+          h('p', { class: 'body-text' }, gap >= 0.03
+            ? `The ${weak.label.toLowerCase()} spot is your weakest: ${U.fmt(gap, 2)} points per arrow below your best spot, about ${U.fmt(gap * n / 3, 1)} points over a ${r.short} round.`
+            : 'All three spots score alike — no spot is costing you points.')],
+        { head: ['Spot', 'Arrows', 'Average', 'Horizontal cm', 'Vertical cm', 'σ cm'], rows: rows.map(x => [x.label, x.n, U.fmt(x.avg, 2), U.signed(x.dx, 2), U.signed(x.dy, 2), U.fmt(x.sigma, 2)]) }));
+    }
 
     out.push(UI.tiles(
       UI.tile('Precision', isFinite(mr) ? `${U.fmt(mr, 2)} mrad` : '–', isFinite(sigma) ? `σ ${U.fmt(sigma, 1)} cm at ${r.distance} m` : 'needs 12+ plotted arrows in a session'),

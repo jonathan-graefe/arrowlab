@@ -7,32 +7,46 @@ const Rounds = (() => {
   // and the inner ring is the X — a tie-break, or worth xValue points where a format says so.
   const FACES = {
     wa80_6:  { id: 'wa80_6',  short: '80 cm 6-ring', name: '80 cm · 6-ring (5–X)', dia: 80, minRing: 5, compoundInner: false },
-    wa40_c:  { id: 'wa40_c',  short: '40 cm spot', name: '40 cm spot · compound inner 10', dia: 40, minRing: 6, compoundInner: true },
-    vegas40: { id: 'vegas40', short: '40 cm Vegas', name: '40 cm Vegas spot · big 10 + X', dia: 40, minRing: 6, compoundInner: false },
-    lanc40:  { id: 'lanc40',  short: '40 cm · X = 11', name: '40 cm spot · X counts 11', dia: 40, minRing: 6, compoundInner: false, xValue: 11 },
-    wa60_c:  { id: 'wa60_c',  short: '60 cm spot', name: '60 cm spot · compound inner 10', dia: 60, minRing: 6, compoundInner: true },
+    wa40_c:  { id: 'wa40_c',  short: '40 cm spot', name: '40 cm spot · compound inner 10', dia: 40, minRing: 6, compoundInner: true, spots: 'vertical' },
+    vegas40: { id: 'vegas40', short: '40 cm Vegas', name: '40 cm Vegas spot · 6–X, big 10', dia: 40, minRing: 6, compoundInner: false, spots: 'triangle' },
+    lanc40:  { id: 'lanc40',  short: '40 cm · X = 11', name: '40 cm spot · X counts 11', dia: 40, minRing: 6, compoundInner: false, xValue: 11, spots: 'vertical' },
+    wa60_c:  { id: 'wa60_c',  short: '60 cm spot', name: '60 cm spot · compound inner 10', dia: 60, minRing: 6, compoundInner: true, spots: 'vertical' },
     wa122:   { id: 'wa122',   short: '122 cm', name: '122 cm · full face', dia: 122, minRing: 1, compoundInner: false },
     wa80:    { id: 'wa80',    short: '80 cm', name: '80 cm · full face', dia: 80, minRing: 1, compoundInner: false },
+  };
+
+  // Triple-spot faces: where the three spots sit, in units of one spot's outer radius (+y = high), in shooting order.
+  // Every arrow is stored with its spot and its position relative to that spot's centre.
+  const SPOTS = {
+    vertical: { name: 'Vertical triple', labels: ['Top', 'Middle', 'Bottom'], at: [[0, 2.2], [0, 0], [0, -2.2]] },
+    triangle: { name: 'Triangle (Vegas)', labels: ['Bottom left', 'Top', 'Bottom right'], at: [[-1.1, -0.95], [0, 0.95], [1.1, -0.95]] },
   };
 
   // full: counts as a round score (personal bests, round statistics). goalable: can be chosen as the indoor goal round.
   // half: the round the plan uses for half-length scored sessions. ladder: score badges on the way to the goal.
   // stages: rounds shot at several distances, in shooting order.
+  // team: a match — `size` archers shoot `each` arrows per end; the opponent's score can be tracked and a tie goes to a shoot-off.
   const ROUNDS = {
     wa18_60: { id: 'wa18_60', name: 'WA 18 m · 60 arrows (inner 10)', short: 'WA 18 m', env: 'indoor', distance: 18, face: 'wa40_c',
       ends: 20, perEnd: 3, max: 600, endSec: 120, full: true, goalable: true, half: 'half18', ladder: [560, 570, 575, 580], badgeKey: 'wa18' },
-    vegas18_60: { id: 'vegas18_60', name: 'Vegas scoring · 18 m · 60 arrows (big 10)', short: 'Vegas 600', env: 'indoor', distance: 18, face: 'vegas40',
-      ends: 20, perEnd: 3, max: 600, endSec: 120, full: true, goalable: true, half: 'vegas300', ladder: [570, 580, 585, 590, 595] },
-    vegas300: { id: 'vegas300', name: 'Vegas 300 · 30 arrows (big 10)', short: 'Vegas 300', env: 'indoor', distance: 18, face: 'vegas40',
+    vegas300: { id: 'vegas300', name: 'Vegas 300 · 30 arrows (6–X)', short: 'Vegas 300', env: 'indoor', distance: 18, face: 'vegas40',
       ends: 10, perEnd: 3, max: 300, endSec: 120, full: true, goalable: true, ladder: [285, 290, 295, 298] },
+    vegas18_60: { id: 'vegas18_60', name: 'Vegas 600 · 60 arrows (6–X)', short: 'Vegas 600', env: 'indoor', distance: 18, face: 'vegas40',
+      ends: 20, perEnd: 3, max: 600, endSec: 120, full: true, goalable: true, half: 'vegas300', ladder: [570, 580, 585, 590, 595] },
+    vegas900: { id: 'vegas900', name: 'Vegas 900 · 90 arrows (6–X)', short: 'Vegas 900', env: 'indoor', distance: 18, face: 'vegas40',
+      ends: 30, perEnd: 3, max: 900, endSec: 120, full: true, goalable: true, half: 'vegas300', ladder: [855, 870, 880, 885, 890] },
     wa25_60: { id: 'wa25_60', name: 'WA 25 m · 60 arrows (inner 10)', short: 'WA 25 m', env: 'indoor', distance: 25, face: 'wa60_c',
       ends: 20, perEnd: 3, max: 600, endSec: 120, full: true, goalable: true, ladder: [560, 570, 575, 580] },
     lanc60: { id: 'lanc60', name: 'Lancaster scoring · 18 m · 60 arrows (X = 11)', short: 'Lancaster', env: 'indoor', distance: 18, face: 'lanc40',
       ends: 20, perEnd: 3, max: 660, endSec: 120, full: true, goalable: true, ladder: [620, 630, 640, 645] },
     half18: { id: 'half18', name: 'Half WA 18 m · 30 arrows', short: '½ 18 m', env: 'indoor', distance: 18, face: 'wa40_c',
-      ends: 10, perEnd: 3, max: 300, parent: 'wa18_60', endSec: 120 },
-    match18: { id: 'match18', name: 'Compound match · 18 m · 15 arrows', short: 'Match 18 m', env: 'indoor', distance: 18, face: 'wa40_c',
-      ends: 5, perEnd: 3, max: 150, parent: 'wa18_60', endSec: 90 },
+      ends: 10, perEnd: 3, max: 300, endSec: 120 },
+    match18: { id: 'match18', name: 'Individual match · 18 m · 15 arrows', short: 'Match 18 m', env: 'indoor', distance: 18, face: 'wa40_c',
+      ends: 5, perEnd: 3, max: 150, endSec: 120, team: { size: 1, each: 3 } },
+    team18: { id: 'team18', name: 'Team match · 18 m · 24 arrows', short: 'Team 18 m', env: 'indoor', distance: 18, face: 'wa40_c',
+      ends: 4, perEnd: 6, max: 240, endSec: 120, team: { size: 3, each: 2 } },
+    mixed18: { id: 'mixed18', name: 'Mixed team match · 18 m · 16 arrows', short: 'Mixed 18 m', env: 'indoor', distance: 18, face: 'wa40_c',
+      ends: 4, perEnd: 4, max: 160, endSec: 80, team: { size: 2, each: 2 } },
 
     wa720_50: { id: 'wa720_50', name: 'WA 720 · 50 m', short: 'WA 720', env: 'outdoor', distance: 50, face: 'wa80_6',
       ends: 12, perEnd: 6, max: 720, endSec: 240, full: true, goalable: true, half: 'half720', ladder: [650, 670, 680, 690, 695], badgeKey: 'wa720' },
@@ -43,9 +57,13 @@ const Rounds = (() => {
       stages: [{ distance: 70, face: 'wa122', ends: 6, perEnd: 6 }, { distance: 60, face: 'wa122', ends: 6, perEnd: 6 },
                { distance: 50, face: 'wa80_6', ends: 12, perEnd: 3 }, { distance: 30, face: 'wa80_6', ends: 12, perEnd: 3 }] },
     half720: { id: 'half720', name: 'Half WA 720 · 36 arrows', short: '½ 720', env: 'outdoor', distance: 50, face: 'wa80_6',
-      ends: 6, perEnd: 6, max: 360, parent: 'wa720_50', endSec: 240 },
-    match50: { id: 'match50', name: 'Compound match · 50 m · 15 arrows', short: 'Match 50 m', env: 'outdoor', distance: 50, face: 'wa80_6',
-      ends: 5, perEnd: 3, max: 150, parent: 'wa720_50', endSec: 90 },
+      ends: 6, perEnd: 6, max: 360, endSec: 240 },
+    match50: { id: 'match50', name: 'Individual match · 50 m · 15 arrows', short: 'Match 50 m', env: 'outdoor', distance: 50, face: 'wa80_6',
+      ends: 5, perEnd: 3, max: 150, endSec: 120, team: { size: 1, each: 3 } },
+    team50: { id: 'team50', name: 'Team match · 50 m · 24 arrows', short: 'Team 50 m', env: 'outdoor', distance: 50, face: 'wa80_6',
+      ends: 4, perEnd: 6, max: 240, endSec: 120, team: { size: 3, each: 2 } },
+    mixed50: { id: 'mixed50', name: 'Mixed team match · 50 m · 16 arrows', short: 'Mixed 50 m', env: 'outdoor', distance: 50, face: 'wa80_6',
+      ends: 4, perEnd: 4, max: 160, endSec: 80, team: { size: 2, each: 2 } },
 
     free: { id: 'free', name: 'Free practice — own distance and face', short: 'Practice', env: 'outdoor', distance: 50, face: 'wa80_6',
       ends: 0, perEnd: 6, max: 0 },
@@ -53,8 +71,9 @@ const Rounds = (() => {
 
   /** Rounds as offered when starting a session. */
   const MENU = [
-    { group: 'Indoor', ids: ['wa18_60', 'vegas18_60', 'vegas300', 'wa25_60', 'lanc60', 'half18', 'match18'] },
-    { group: 'Outdoor', ids: ['wa720_50', 'wa1440_m', 'wa1440_w', 'half720', 'match50'] },
+    { group: 'Indoor', ids: ['wa18_60', 'half18', 'vegas300', 'vegas18_60', 'vegas900', 'wa25_60', 'lanc60'] },
+    { group: 'Outdoor', ids: ['wa720_50', 'half720', 'wa1440_m', 'wa1440_w'] },
+    { group: 'Matches and teams', ids: ['match18', 'team18', 'mixed18', 'match50', 'team50', 'mixed50'] },
     { group: 'Practice', ids: ['free'] },
   ];
 
@@ -82,6 +101,11 @@ const Rounds = (() => {
     }
     return { stage: 0, stages: 1, first: 0, distance: s.distance, faceId: s.faceId, perEnd: s.perEnd };
   }
+
+  /** Triple-spot layout a session was shot on, or null for a single face. Needs three arrows per end: one per spot. */
+  const spotsOf = s => (s.spots && s.perEnd === 3 && SPOTS[s.spots]) || null;
+  /** Match format of a session's round ({ size, each }), or null. */
+  const teamOf = s => (ROUNDS[s.roundId] && ROUNDS[s.roundId].team) || null;
 
   // ---------------------------------------------------------------- goals
 
@@ -130,6 +154,6 @@ const Rounds = (() => {
   const ringClass = sc => sc >= 9 ? 'r-gold' : sc >= 7 ? 'r-red' : sc >= 5 ? 'r-blue' : sc >= 3 ? 'r-black' : sc >= 1 ? 'r-white' : 'r-miss';
   const RING_FILL = k => k >= 9 ? '#ffe04a' : k >= 7 ? '#ed3b3b' : k >= 5 ? '#41b6e6' : k >= 3 ? '#1d1d1d' : '#ffffff';
 
-  return { FACES, ROUNDS, MENU, ringWidth, outerRadius, maxValue, stagesOf, arrowsIn, endsIn, endSpec, goalRounds, goalFor,
+  return { FACES, SPOTS, ROUNDS, MENU, spotsOf, teamOf, ringWidth, outerRadius, maxValue, stagesOf, arrowsIn, endsIn, endSpec, goalRounds, goalFor,
     zones, scoreAt, keypadValues, label, ringClass, RING_FILL };
 })();

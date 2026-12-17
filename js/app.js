@@ -17,6 +17,7 @@ const App = (() => {
       node = name === 'session' ? ScoreView.detail(arg)
         : name === 'workout' ? PlanView.workoutView(arg)
         : name === 'gear' ? GearView.view(arg)
+        : name === 'timer' ? TimerView.view()
         : (routes[name] || routes.home)();
     } catch (err) {
       console.error(err);

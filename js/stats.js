@@ -4,13 +4,17 @@ const Stats = (() => {
   const { sum, mean, sd, quantile } = U;
 
   const flat = s => (s.ends ? s.ends.flat() : []);
+  /** In a team match only your own arrows count for your training volume, groups and ring statistics. */
+  const isTeam = s => { const t = Rounds.teamOf(s); return !!(t && t.size > 1); };
+  const mine = a => !a.who;
+  const own = s => isTeam(s) ? flat(s).filter(mine) : flat(s);
   const faceOf = s => Rounds.FACES[s.faceId] || Rounds.FACES.wa80_6;
   /** Shot at several distances (WA 1440)? Then group statistics only make sense per distance. */
   const staged = s => !!(Rounds.ROUNDS[s.roundId] && Rounds.ROUNDS[s.roundId].stages);
 
   /** A session split by distance: one part for ordinary rounds, one per distance for multi-distance rounds. */
   function segments(s) {
-    if (!staged(s)) return [{ distance: s.distance, face: faceOf(s), perEnd: s.perEnd, ends: s.ends, arrows: flat(s) }];
+    if (!staged(s)) return [{ distance: s.distance, face: faceOf(s), perEnd: s.perEnd, ends: s.ends, arrows: own(s) }];
     const out = [];
     s.ends.forEach((e, i) => {
       const sp = Rounds.endSpec(s, i);
@@ -21,7 +25,7 @@ const Stats = (() => {
   }
 
   /** All arrows shot in a session, scored or not (warm-up and drill arrows included). */
-  const arrowCount = s => (s.kind === 'score' ? flat(s).length : (s.arrows || 0)) + (s.extraArrows || 0);
+  const arrowCount = s => (s.kind === 'score' ? own(s).length : (s.arrows || 0)) + (s.extraArrows || 0);
 
   function totals(s) {
     const arrows = flat(s);
@@ -96,7 +100,7 @@ const Stats = (() => {
   const mrad = (sigmaCm, distanceM) => sigmaCm / distanceM * 10;
 
   /** Group of a whole session; null for multi-distance rounds, whose arrows cannot be pooled in centimetres. */
-  const sessionGroup = s => staged(s) ? null : group(flat(s));
+  const sessionGroup = s => staged(s) ? null : group(own(s));
 
   /** Best angular precision reached in a session, from any distance with at least `minArrows` plotted arrows. */
   function bestMrad(s, minArrows) {
@@ -110,6 +114,7 @@ const Stats = (() => {
 
   /** What the same arrows would have scored with the group centred on the middle (per distance). */
   function centredScore(s) {
+    if (isTeam(s)) return null;
     let total = 0, n = 0, any = false;
     for (const seg of segments(s)) {
       const g = group(seg.arrows);
@@ -130,6 +135,73 @@ const Stats = (() => {
       num += g.sigma * g.sigma * (g.n - 1); den += g.n - 1;
     }
     return den ? Math.sqrt(num / den) : NaN;
+  }
+
+  // ---------------------------------------------------------------- triple spots
+
+  const spotRow = (label, arrows) => {
+    const n = arrows.length, g = group(arrows);
+    return { label, n, avg: n ? sum(arrows.map(a => a.s)) / n : NaN, tens: arrows.filter(a => a.s >= 10).length, xs: arrows.filter(a => a.x).length, group: g };
+  };
+
+  /** One session on a triple face, spot by spot: [{ label, n, avg, tens, xs, group }] or null. */
+  function bySpot(s) {
+    const lay = Rounds.spotsOf(s);
+    if (!lay) return null;
+    const arrows = flat(s);
+    if (!arrows.some(a => a.spot != null)) return null;
+    return lay.labels.map((label, k) => spotRow(label, arrows.filter(a => a.spot === k)));
+  }
+
+  /** Spots over several sessions. Each arrow is taken relative to its own session's group centre, so sight changes between
+      days drop out and what is left is how each spot differs from the others: [{ label, n, avg, dx, dy, sigma }] or null. */
+  function spotProfile(sessions) {
+    const acc = {};
+    for (const s of sessions) {
+      const lay = Rounds.spotsOf(s);
+      if (!lay) continue;
+      const g = sessionGroup(s);
+      const a = acc[s.spots] = acc[s.spots] || { lay, n: 0, rows: lay.labels.map(label => ({ label, s: [], x: [], y: [] })) };
+      for (const arrow of flat(s)) {
+        if (arrow.spot == null || !a.rows[arrow.spot]) continue;
+        const row = a.rows[arrow.spot];
+        row.s.push(arrow.s); a.n++;
+        if (g && g.n >= 12 && arrow.px != null) { row.x.push(arrow.px - g.mx); row.y.push(arrow.py - g.my); }
+      }
+    }
+    const top = Object.keys(acc).sort((p, q) => acc[q].n - acc[p].n)[0];       // the layout shot most
+    if (!top || acc[top].n < 9) return null;
+    return { layout: top, rows: acc[top].rows.map(r => {
+      const dx = mean(r.x), dy = mean(r.y);
+      return { label: r.label, n: r.s.length, avg: mean(r.s), plotted: r.x.length, dx, dy,
+        sigma: r.x.length > 2 ? Math.sqrt((sum(r.x.map(v => (v - dx) ** 2)) + sum(r.y.map(v => (v - dy) ** 2))) / (2 * (r.x.length - 1))) : NaN };
+    }) };
+  }
+
+  // ---------------------------------------------------------------- matches
+
+  /** Result of a match session: { us, them, result: 'win' | 'loss' | 'tie' | null, shootOff, members: [{ name, n, total, avg }] } or null. */
+  function match(s) {
+    const fmt = Rounds.teamOf(s);
+    if (!fmt || !s.team) return null;
+    const arrows = flat(s), t = s.team;
+    const us = sum(arrows.map(a => a.s));
+    const theirs = (t.them || []).filter(v => v != null);
+    const them = theirs.length && theirs.length >= s.ends.filter(e => e.length).length ? sum(theirs) : null;
+    let result = t.result || null, shootOff = null;
+    if (them != null && s.ends.length >= Rounds.endsIn(Rounds.ROUNDS[s.roundId])) {
+      result = us > them ? 'win' : us < them ? 'loss' : 'tie';
+      const so = t.so;
+      if (result === 'tie' && so && so.us != null && so.them != null) {
+        shootOff = so;
+        result = so.us > so.them ? 'win' : so.us < so.them ? 'loss' : so.closest === 'us' ? 'win' : so.closest === 'them' ? 'loss' : 'tie';
+      }
+    }
+    const members = (t.members || []).map((name, k) => {
+      const list = arrows.filter(a => (a.who || 0) === k);
+      return { name, n: list.length, total: sum(list.map(a => a.s)), avg: list.length ? sum(list.map(a => a.s)) / list.length : NaN };
+    });
+    return { us, them, result, shootOff, members, size: fmt.size };
   }
 
   // ---------------------------------------------------------------- score model
@@ -242,7 +314,7 @@ const Stats = (() => {
       const g = sessionGroup(s);
       if (!g || g.n < 12) continue;
       s.ends.forEach((e, i) => {
-        const pts = e.filter(a => a.px != null);
+        const pts = e.filter(a => a.px != null && (!isTeam(s) || mine(a)));
         if (!pts.length) return;
         const slot = (acc[i] = acc[i] || { x: [], y: [] });
         slot.x.push(mean(pts.map(a => a.px)) - g.mx);
@@ -254,7 +326,7 @@ const Stats = (() => {
 
   function ringDist(sessions) {
     const dist = {}; let n = 0;
-    for (const s of sessions) for (const a of flat(s)) { const k = Rounds.label(a); dist[k] = (dist[k] || 0) + 1; n++; }
+    for (const s of sessions) for (const a of own(s)) { const k = Rounds.label(a); dist[k] = (dist[k] || 0) + 1; n++; }
     return { dist, n };
   }
 
@@ -341,7 +413,7 @@ const Stats = (() => {
     return { arrows, minutes, tonnes: kg / 1000, shoot: state.sessions.length, strength: state.strength.length };
   }
 
-  return { flat, faceOf, staged, segments, sessionGroup, bestMrad, arrowCount, totals, group, mrad, centredScore, pooledSigma, normCdf, model, sigmaForAvg, goalChance,
+  return { flat, own, isTeam, bySpot, spotProfile, match, faceOf, staged, segments, sessionGroup, bestMrad, arrowCount, totals, group, mrad, centredScore, pooledSigma, normCdf, model, sigmaForAvg, goalChance,
     rounds, scoredLike, best, goalStatus, endProfile, driftProfile, ringDist, load, minutesOf, tonnageKg, liftVolume, holdSeconds,
     weekly, dailyArrows, acwr, streaks, lifetime, byDate };
 })();

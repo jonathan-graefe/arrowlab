@@ -72,10 +72,38 @@ const Target = (() => {
     return svg;
   }
 
+  /** Bounds of a triple-spot layout in units of the spot radius: { x0, x1, y0, y1 } with a margin around the spots. */
+  function spotBounds(lay, margin) {
+    const xs = lay.at.map(p => p[0]), ys = lay.at.map(p => p[1]);
+    return { x0: Math.min(...xs) - margin, x1: Math.max(...xs) + margin, y0: Math.min(...ys) - margin, y1: Math.max(...ys) + margin };
+  }
+
+  /** Small picture of a triple face that shows which spot is being plotted. active: spot index, filled: spots that already hold an arrow. */
+  function spotMap(layoutKey, active, filled) {
+    const lay = Rounds.SPOTS[layoutKey], b = spotBounds(lay, 1.2);
+    const svg = s('svg', { viewBox: `${b.x0} ${-b.y1} ${b.x1 - b.x0} ${b.y1 - b.y0}`, class: 'spot-map ' + layoutKey, 'aria-hidden': 'true' });
+    lay.at.forEach(([x, y], i) => svg.append(s('circle', { cx: x, cy: -y, r: 1, class: 'spot' + (i === active ? ' on' : filled[i] ? ' done' : '') })));
+    return h('div', { class: 'spot-map-box ' + layoutKey }, svg);
+  }
+
+  /** A whole triple face with every arrow on its own spot. opts: { dia, groups: [group per spot] } */
+  function renderSpots(face, layoutKey, arrows, opts = {}) {
+    const lay = Rounds.SPOTS[layoutKey], R = Rounds.outerRadius(face), V = R * 1.08, b = spotBounds(lay, 1.12);
+    const svg = s('svg', { viewBox: `${b.x0 * R} ${-b.y1 * R} ${(b.x1 - b.x0) * R} ${(b.y1 - b.y0) * R}`, class: 'target spots ' + layoutKey, role: 'img',
+      'aria-label': `${lay.name}: ${lay.labels.join(', ')}` });
+    svg.append(s('rect', { x: b.x0 * R, y: -b.y1 * R, width: (b.x1 - b.x0) * R, height: (b.y1 - b.y0) * R, class: 'target-bg' }));
+    lay.at.forEach(([x, y], i) => {
+      const g = s('g', { transform: `translate(${x * R} ${-y * R})` }, faceGroup(face), arrowDots(arrows.filter(a => a.spot === i), V, opts.dia, false));
+      if (opts.groups && opts.groups[i]) g.append(groupOverlay(opts.groups[i], V));
+      svg.append(g);
+    });
+    return svg;
+  }
+
   /**
    * Interactive plotter. Touch and drag: the aim point sits above the finger and a loupe
    * shows the exact spot with the arrow's real diameter; lifting the finger places the arrow.
-   * opts: { face, dia, zoom, arrows, onCommit(px, py) }
+   * opts: { face, dia, zoom, arrows, onCommit(px, py), corner: element shown in the top right corner }
    */
   function plotter(opts) {
     const { face, dia } = opts;
@@ -97,7 +125,7 @@ const Target = (() => {
     loupeSvg.append(loupeAim);
     const loupeLabel = h('div', { class: 'loupe-score' });
     const loupe = h('div', { class: 'loupe', style: { display: 'none' } }, loupeSvg, loupeLabel);
-    const wrap = h('div', { class: 'target-wrap plot' }, svg, loupe);
+    const wrap = h('div', { class: 'target-wrap plot' }, svg, opts.corner || null, loupe);
 
     let active = false, pos = null;
     const locate = ev => {
@@ -133,5 +161,5 @@ const Target = (() => {
     return wrap;
   }
 
-  return { render, plotter, viewRadius, markRadius };
+  return { render, renderSpots, spotMap, plotter, viewRadius, markRadius };
 })();

@@ -39,22 +39,25 @@ const Demo = (() => {
           const wind = outdoor ? Math.min(3, Math.floor(rnd() * rnd() * 4.4)) : null;
           const sig = (baseMrad + form + (comp ? 0.025 : 0)) * R.distance / 10;
           const ox = rnd.normal() * sig * 0.22, oy = rnd.normal() * sig * 0.22;
+          // indoor rounds are shot on a triple face; the last spot sits a little low and to one side, for the spot statistics to find
+          const spots = !outdoor && R.perEnd === 3 ? face.spots : null;
+          const low = spots === 'vertical' ? [0, 0.06, 0.26] : [0.1, 0, 0.2], side = spots === 'triangle' ? [-0.16, 0, 0.12] : [0, 0, 0.05];
           const ends = [];
           for (let e = 0; e < R.ends; e++) {
             const tired = 1 + 0.12 * (e / (R.ends - 1)) ** 2;   // groups open up late in the round
             const cold = e === 0 ? 1.12 : 1;
             const end = [];
             for (let a = 0; a < R.perEnd; a++) {
-              const px = ox + rnd.normal() * sig * 0.9 * tired * cold * (1 + 0.14 * (wind || 0));
-              const py = oy - sig * (outdoor ? 0.03 : 0.012) * e + rnd.normal() * sig * 1.1 * tired * cold;   // slow drift low
+              const px = ox + (spots ? sig * side[a] : 0) + rnd.normal() * sig * 0.9 * tired * cold * (1 + 0.14 * (wind || 0));
+              const py = oy - (spots ? sig * low[a] : 0) - sig * (outdoor ? 0.03 : 0.012) * e + rnd.normal() * sig * 1.1 * tired * cold;   // slow drift low
               const sc = Rounds.scoreAt(face, px, py, dia);
-              end.push({ s: sc.s, x: sc.x, px: +px.toFixed(2), py: +py.toFixed(2) });
+              end.push(spots ? { s: sc.s, x: sc.x, px: +px.toFixed(2), py: +py.toFixed(2), spot: a } : { s: sc.s, x: sc.x, px: +px.toFixed(2), py: +py.toFixed(2) });
             }
             ends.push(end);
           }
           const n = R.ends * R.perEnd;
           sessions.push({ id: id(), demo: true, kind: 'score', date, time: comp ? '10:30' : '18:10', roundId: R.id, env: R.env, distance: R.distance, faceId: R.face,
-            perEnd: R.perEnd, arrowDiaMm: dia, bowId: kit.bow.id, arrowsId: kit.arrows.id, ends, drawWeightLbs: lbs, competition: comp, durationMin: Math.round(n * 0.75 + 20),
+            perEnd: R.perEnd, spots: spots || null, arrowDiaMm: dia, bowId: kit.bow.id, arrowsId: kit.arrows.id, ends, drawWeightLbs: lbs, competition: comp, durationMin: Math.round(n * 0.75 + 20),
             extraArrows: half ? 42 : 12, rpe: U.clamp(Math.round(5 + n / 40 + rnd.normal()), 3, 9), feel, focus, wind,
             notes: comp ? 'Example competition.' : '', planRef: null });
         } else {

@@ -3,8 +3,8 @@ const CACHE = 'arrowlab-v3';
 const PATIENCE_MS = 2500;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'js/util.js', 'js/rounds.js', 'js/store.js', 'js/gear.js', 'js/stats.js', 'js/plans.js', 'js/rewards.js', 'js/charts.js', 'js/target.js', 'js/ui.js',
-  'js/demo.js', 'js/view-score.js', 'js/view-plan.js', 'js/view-stats.js', 'js/view-home.js', 'js/view-gear.js', 'js/view-me.js', 'js/app.js',
+  'js/util.js', 'js/icons.js', 'js/rounds.js', 'js/store.js', 'js/gear.js', 'js/stats.js', 'js/plans.js', 'js/rewards.js', 'js/charts.js', 'js/target.js', 'js/ui.js',
+  'js/demo.js', 'js/view-score.js', 'js/view-plan.js', 'js/view-stats.js', 'js/view-home.js', 'js/view-gear.js', 'js/view-me.js', 'js/view-timer.js', 'js/app.js',
 ];
 
 self.addEventListener('install', event => {
