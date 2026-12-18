@@ -71,6 +71,8 @@ const HomeView = (() => {
 
       h('div', { class: 'goal-grid' }, order.map(id => goalCard(st, id))),
 
+      Store.viewing ? null : ShareView.homeCard(),
+
       h('a', { class: 'card level-card', href: '#/me' },
         h('div', { class: 'level-badge' }, String(lv.level)),
         h('div', { class: 'grow' },

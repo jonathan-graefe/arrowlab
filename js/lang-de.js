@@ -67,20 +67,20 @@ I18n.register('de', {
   'Bow, sight and scope, sight marks, stabilisers, arrows — and a log of every change': 'Bogen, Visier und Scope, Visiermarken, Stabilisatoren, Pfeile — und ein Protokoll jeder Änderung',
   'Sight marks': 'Visiermarken', 'Change log': 'Änderungsprotokoll', '{n} note': '{n} Notiz', '{n} notes': '{n} Notizen', 'Open equipment': 'Ausrüstung öffnen',
   'Data': 'Daten',
-  'Everything is stored on this device only. Export a backup now and then — clearing the browser data would delete it.':
-    'Alles wird nur auf diesem Gerät gespeichert. Exportiere ab und zu eine Sicherung — beim Löschen der Browserdaten ginge sonst alles verloren.',
+  'Your data is stored on this device. Only what you share by link leaves it, encrypted. Export a backup now and then — clearing the browser data would delete it.':
+    'Deine Daten liegen auf diesem Gerät. Nur was du per Link teilst, verlässt es, und zwar verschlüsselt. Exportiere ab und zu eine Sicherung — beim Löschen der Browserdaten wären sie weg.',
   'Export backup': 'Sicherung exportieren', 'Import backup': 'Sicherung importieren', 'Backup restored.': 'Sicherung wiederhergestellt.',
   'Could not read this file:': 'Diese Datei konnte nicht gelesen werden:',
   'Remove example data ({n})': 'Beispieldaten entfernen ({n})', 'Example data removed.': 'Beispieldaten entfernt.', 'Example data loaded.': 'Beispieldaten geladen.',
   'Erase everything': 'Alles löschen', 'Erase all data?': 'Alle Daten löschen?', 'Erase': 'Löschen',
-  'All sessions, workouts, settings and rewards on this device are deleted. This cannot be undone.':
-    'Alle Einheiten, Krafttrainings, Einstellungen und Belohnungen auf diesem Gerät werden gelöscht. Das lässt sich nicht rückgängig machen.',
+  'All sessions, workouts, settings and rewards on this device are deleted. A coach link stops working and your club entries are removed. This cannot be undone.':
+    'Alle Einheiten, Krafttrainings, Einstellungen und Belohnungen auf diesem Gerät werden gelöscht. Ein Trainer-Link funktioniert nicht mehr und deine Vereinseinträge werden entfernt. Das lässt sich nicht rückgängig machen.',
   'About the plans and numbers': 'Zu den Plänen und Zahlen',
   'The training plans are general templates built from common archery coaching practice and the strength and strength-endurance focus of the IAT archery project. They do not replace a coach or physiotherapist. Stop any exercise that hurts, and build up load gradually.':
     'Die Trainingspläne sind allgemeine Vorlagen aus gängiger Trainerpraxis im Bogensport und dem Schwerpunkt Kraft und Kraftausdauer des IAT-Bogenprojekts. Sie ersetzen weder Trainer noch Physiotherapeuten. Brich jede Übung ab, die schmerzt, und steigere die Belastung langsam.',
   'Precision is the spread of your plotted arrows as an angle (milliradians), so 18 m and 50 m are comparable. Model scores assume a round, centred, normally distributed group and calm air.':
     'Präzision ist die Streuung deiner gesetzten Pfeile als Winkel (Milliradiant), damit 18 m und 50 m vergleichbar sind. Modellergebnisse setzen eine runde, zentrierte, normalverteilte Gruppe und Windstille voraus.',
-  'ArrowLab prototype 0.2': 'ArrowLab Prototyp 0.2',
+  'ArrowLab prototype 0.3': 'ArrowLab Prototyp 0.3',
 
   // ---- equipment
   'e.g. Indoor bow': 'z. B. Hallenbogen', 'Make and model': 'Hersteller und Modell', 'Peak draw weight (lbs)': 'Zuggewicht, Spitze (lbs)',

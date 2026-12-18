@@ -38,7 +38,11 @@ const Store = (() => {
     seenBadges: [],
     badgeDates: {},               // badge id -> date earned
     planWeeks: {},                // week start -> true once every planned session was done
+    share: shareDefaults(),       // links to a coach, clubs and competitions (see js/share.js)
   });
+
+  /** coach: my own coach link. athletes: coach links I was given. clubs, comps: rooms I created, joined or watch. */
+  function shareDefaults() { return { coach: null, athletes: [], clubs: [], comps: [] }; }
 
   /** Starting equipment: one bow and an arrow set each for outdoors and indoors. `old` = profile of a backup made before equipment existed. */
   function gearDefaults(old) {
@@ -81,14 +85,47 @@ const Store = (() => {
     if (!Array.isArray(out.plan.extras)) out.plan.extras = [];
     if (out.plan.eventDate) out.plan.events.push({ id: 'ev-' + out.plan.eventDate, name: out.plan.eventName || 'Competition', date: out.plan.eventDate, priority: 'A', roundId: null });
     delete out.plan.eventName; delete out.plan.eventDate;                                             // the single "next competition" became the calendar
+    out.share = { ...shareDefaults(), ...(data.share || {}) };
+    for (const k of ['athletes', 'clubs', 'comps']) if (!Array.isArray(out.share[k])) out.share[k] = [];
     return out;
   }
 
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  // While someone else's shared data is on screen, `state` is their data, held in memory only; `own` keeps this device's data.
+  let own = null, viewing = null, shown = null, onBlocked = null;
+
+  function persist(s) {
+    try { localStorage.setItem(KEY, JSON.stringify(s)); }
     catch (e) { console.error('Saving failed', e); }
+  }
+
+  function save() {
+    if (viewing) {                  // shared data is looked at, never changed: whatever was just altered is put back
+      state = JSON.parse(shown);
+      if (onBlocked) onBlocked();
+      return;
+    }
+    persist(state);
     listeners.forEach(fn => fn(state));
   }
+
+  /** Changes this device's own data, also while shared data is on screen. quiet: nothing is synchronised because of it. */
+  function ownUpdate(fn, quiet) {
+    const s = own || state;
+    fn(s);
+    persist(s);
+    if (!own && !quiet) listeners.forEach(f => f(state));
+  }
+
+  /** Shows shared data read-only. info says whose it is. Language and appearance stay those of this device. */
+  function view(data, info) {
+    const mine = own || state, theirs = migrate(data);
+    for (const k of ['lang', 'theme', 'entryMode']) theirs.profile[k] = mine.profile[k];
+    theirs.active = null; theirs.workout = null; theirs.share = shareDefaults();
+    shown = JSON.stringify(theirs);
+    own = mine; state = theirs; viewing = info;
+  }
+
+  function leave() { if (own) { state = own; own = null; viewing = null; shown = null; } }
 
   /** Mutate state inside fn, then persist and notify. */
   function update(fn) { fn(state); save(); }
@@ -98,20 +135,28 @@ const Store = (() => {
   }
 
   function importJSON(text) {
+    leave();
     const parsed = JSON.parse(text);
     const data = parsed && parsed.app === 'arrowlab' ? parsed.data : parsed;
     if (!data || !Array.isArray(data.sessions) || !data.profile) throw new Error('This file is not an ArrowLab backup.');
-    state = migrate(data);
+    // links made on this device stay usable: an older backup must not make a coach link impossible to stop
+    const mine = state.share, next = migrate(data);
+    next.share.coach = mine.coach || next.share.coach;
+    for (const k of ['athletes', 'clubs', 'comps']) next.share[k] = [...mine[k], ...next.share[k].filter(x => !mine[k].some(y => y.id === x.id))];
+    state = next;
     save();
   }
 
-  function reset() { state = defaults(); save(); }
+  function reset() { leave(); state = defaults(); save(); }
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   return {
     get state() { return state; },
-    update, save, exportJSON, importJSON, reset,
+    get ownState() { return own || state; },
+    get viewing() { return viewing; },
+    update, own: ownUpdate, view, leave, save, exportJSON, importJSON, reset,
+    set onBlocked(fn) { onBlocked = fn; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
 })();

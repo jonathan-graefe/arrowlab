@@ -108,10 +108,12 @@ const UI = (() => {
       if (!document.querySelector('.sheet-backdrop')) document.body.classList.remove('sheet-open');
     };
     const onKey = e => { if (e.key === 'Escape' && backdrop === document.body.querySelector('.sheet-backdrop:last-of-type')) { e.stopPropagation(); close(); } };
-    const panel = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    // a title can be an element, for text somebody typed that must not be translated
+    const panel = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': typeof title === 'string' ? title : null },
       h('div', { class: 'sheet-head' }, h('h2', null, title), h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => close() }, Icon('close'))),
       h('div', { class: 'sheet-body' }, body),
       actions && h('div', { class: 'sheet-actions' }, actions));
+    if (typeof title !== 'string') panel.setAttribute('aria-label', title.textContent);
     const backdrop = h('div', { class: 'sheet-backdrop', onclick: e => { if (e.target === backdrop) close(); } }, panel);
     document.body.append(backdrop);
     document.body.classList.add('sheet-open');

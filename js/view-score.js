@@ -9,7 +9,7 @@ const ScoreView = (() => {
 
   // ---------------------------------------------------------------- start
 
-  /** Sheet for a new scoring session. preset: { roundId, planRef, competition } */
+  /** Sheet for a new scoring session. preset: { roundId, planRef, competition, comp }. comp: the shared competition this round is shot for. */
   function begin(preset = {}) {
     if (Store.state.active) { location.hash = '#/score'; UI.toast('A round is in progress — finish or discard it first.'); return; }
     const st0 = Store.state, p = st0.profile;
@@ -93,6 +93,7 @@ const ScoreView = (() => {
             team: team ? { members: [st.profile.name || 'Me', ...mates], opponent: form.opponent.trim(), track: form.track, them: [] } : null,
             bowId: form.bowId, arrowsId: form.arrowsId, arrowDiaMm: Gear.diaOf(Gear.arrows(st, form.arrowsId), env),
             competition: form.competition, planRef: preset.planRef || null,
+            comp: preset.comp && form.roundId === preset.roundId ? preset.comp : null,
             ends: [[]], cur: 0, sel: null, mode: form.mode, zoom: 'full',
           };
           if (triple) st.profile.spotPref = { ...(st.profile.spotPref || {}), [f.face]: form.spots };
@@ -303,6 +304,7 @@ const ScoreView = (() => {
         wind: a.env === 'outdoor' ? form.wind : null, notes: form.notes.trim(),
       };
       session.planRef = a.planRef || Plans.openRef(st, a.date, 'shoot');
+      if (a.comp) session.comp = a.comp;
       st.sessions.push(session);
       st.active = null;
       id = session.id;
@@ -417,6 +419,7 @@ const ScoreView = (() => {
       ['Draw weight pulled', `${U.fmt(Stats.tonnageKg(s, st))} kg`],
       ['Reward', `+${xp} XP`],
       s.planRef ? ['Plan', 'Counted for the training plan'] : null,
+      s.comp && Share.compOf(s.comp) ? ['Ranking', h('a', { class: 'link', href: '#/comp/' + s.comp, translate: 'no' }, Share.compOf(s.comp).name)] : null,
     ]);
     const notes = s.notes ? h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Notes')), h('p', { class: 'notes' }, s.notes)) : null;
 

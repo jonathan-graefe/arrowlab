@@ -116,8 +116,10 @@ const MeView = (() => {
           ['Change log', `${st.gear.log.length} note${st.gear.log.length === 1 ? '' : 's'}`]]),
         UI.btn('Open equipment', () => { location.hash = '#/gear'; }, 'primary block')),
 
+      ShareView.meCard(),
+
       h('section', { class: 'card' },
-        h('div', { class: 'card-head' }, h('h3', null, 'Data'), h('p', { class: 'sub' }, 'Everything is stored on this device only. Export a backup now and then — clearing the browser data would delete it.')),
+        h('div', { class: 'card-head' }, h('h3', null, 'Data'), h('p', { class: 'sub' }, 'Your data is stored on this device. Only what you share by link leaves it, encrypted. Export a backup now and then — clearing the browser data would delete it.')),
         file,
         h('div', { class: 'controls wrap' },
           UI.btn('Export backup', () => download(`arrowlab-backup-${U.today()}.json`, Store.exportJSON()), 'ghost grow'),
@@ -125,13 +127,14 @@ const MeView = (() => {
         h('div', { class: 'controls wrap' },
           demoCount ? UI.btn(`Remove example data (${demoCount})`, () => { Demo.remove(); App.render(); UI.toast('Example data removed.'); }, 'ghost grow')
             : UI.btn('Load example data', () => { Demo.load(); App.render(); UI.toast('Example data loaded.'); }, 'ghost grow'),
-          UI.btn('Erase everything', () => UI.confirm('Erase all data?', 'All sessions, workouts, settings and rewards on this device are deleted. This cannot be undone.', 'Erase', () => { Store.reset(); applyTheme(); App.render(); }, true), 'ghost danger-text'))),
+          UI.btn('Erase everything', () => UI.confirm('Erase all data?', 'All sessions, workouts, settings and rewards on this device are deleted. A coach link stops working and your club entries are removed. This cannot be undone.', 'Erase',
+            async () => { await Share.withdrawAll(); Store.reset(); applyTheme(); App.render(); }, true), 'ghost danger-text'))),
 
       h('section', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', null, 'About the plans and numbers')),
         h('p', { class: 'body-text' }, 'The training plans are general templates built from common archery coaching practice and the strength and strength-endurance focus of the IAT archery project. They do not replace a coach or physiotherapist. Stop any exercise that hurts, and build up load gradually.'),
         h('p', { class: 'body-text' }, 'Precision is the spread of your plotted arrows as an angle (milliradians), so 18 m and 50 m are comparable. Model scores assume a round, centred, normally distributed group and calm air.'),
-        h('p', { class: 'muted small' }, 'ArrowLab prototype 0.2')));
+        h('p', { class: 'muted small' }, 'ArrowLab prototype 0.3')));
   }
 
   return { view, applyTheme };

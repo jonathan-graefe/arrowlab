@@ -1,10 +1,10 @@
 /* Offline support: network first (so updates arrive immediately); the cached copy when offline or when the network is too slow. */
-const CACHE = 'arrowlab-v6';
+const CACHE = 'arrowlab-v7';
 const PATIENCE_MS = 2500;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'js/i18n.js', 'js/lang-de.js', 'js/lang-de-plan.js', 'js/lang-de-stats.js', 'js/util.js', 'js/icons.js', 'js/rounds.js', 'js/store.js', 'js/gear.js', 'js/stats.js', 'js/plans.js', 'js/rewards.js', 'js/charts.js', 'js/target.js', 'js/ui.js',
-  'js/demo.js', 'js/pdf.js', 'js/view-score.js', 'js/view-card.js', 'js/view-plan.js', 'js/view-stats.js', 'js/view-home.js', 'js/view-gear.js', 'js/view-me.js', 'js/view-timer.js', 'js/app.js',
+  'js/i18n.js', 'js/lang-de.js', 'js/lang-de-plan.js', 'js/lang-de-stats.js', 'js/lang-de-share.js', 'js/util.js', 'js/icons.js', 'js/rounds.js', 'js/store.js', 'js/gear.js', 'js/stats.js', 'js/plans.js', 'js/rewards.js', 'js/charts.js', 'js/target.js', 'js/ui.js',
+  'js/config.js', 'js/share.js', 'js/demo.js', 'js/pdf.js', 'js/view-score.js', 'js/view-card.js', 'js/view-plan.js', 'js/view-stats.js', 'js/view-home.js', 'js/view-gear.js', 'js/view-me.js', 'js/view-timer.js', 'js/view-share.js', 'js/app.js',
 ];
 
 self.addEventListener('install', event => {
