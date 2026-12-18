@@ -8,6 +8,8 @@ const Store = (() => {
     createdAt: U.today(),
     profile: {
       name: '',
+      club: '',                   // printed on scorecards
+      division: '',               // competition class, printed on scorecards
       goalOutdoor: 700,           // WA 720
       goalIndoor: 585,            // for the indoor goal round below
       roundIndoor: 'wa18_60',     // WA inner-10 scoring, Vegas scoring, ... (see Rounds.ROUNDS, goalable)
@@ -21,6 +23,8 @@ const Store = (() => {
     plan: {
       focus: 'indoor',            // which round the shooting plan is built around
       events: [],                 // competition calendar: { id, name, date, priority: 'A' | 'B' | 'C', roundId, place, notes }
+      away: [],                   // days off the normal rhythm: { id, from, to, reason, mode: 'none' | 'strength' | 'shoot', note }
+      extras: [],                 // extra trainings on top of the rhythm: { id, date, kind: 'shoot' | 'strength', type, note }
       shootDays: [1, 3, 5, 6],    // 0 = Monday
       strengthDays: [0, 2],
       volume: 1,                  // multiplier on arrow counts
@@ -73,6 +77,8 @@ const Store = (() => {
     out.timers = { ...d.timers, ...(data.timers || {}) };
     if (!Array.isArray(out.timers.own)) out.timers.own = [];
     if (!Array.isArray(out.plan.events)) out.plan.events = [];
+    if (!Array.isArray(out.plan.away)) out.plan.away = [];
+    if (!Array.isArray(out.plan.extras)) out.plan.extras = [];
     if (out.plan.eventDate) out.plan.events.push({ id: 'ev-' + out.plan.eventDate, name: out.plan.eventName || 'Competition', date: out.plan.eventDate, priority: 'A', roundId: null });
     delete out.plan.eventName; delete out.plan.eventDate;                                             // the single "next competition" became the calendar
     return out;

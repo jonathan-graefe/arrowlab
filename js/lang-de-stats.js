@@ -113,4 +113,20 @@ I18n.register('de', {
   'Vertical triple: Top, Middle, Bottom': 'Dreifach vertikal: Oben, Mitte, Unten',
   'Triangle (Vegas): Bottom left, Top, Bottom right': 'Dreieck (Vegas): Unten links, Oben, Unten rechts',
   'Zoom in': 'Vergrößern', 'Zoom out': 'Verkleinern', 'Show the whole picture': 'Ganzes Bild zeigen',
+  // ---- scorecard, signatures and PDF
+  'Sign & export': 'Unterschrift & PDF', 'Created with ArrowLab': 'Erstellt mit ArrowLab', 'Page': 'Seite',
+  'Club': 'Verein', 'Class': 'Klasse', 'Distance': 'Distanz', 'as listed': 'wie unten', 'Sum': 'Summe', 'Subtotal': 'Zwischensumme',
+  'Archer': 'Schütze/Schützin', 'Scorer': 'Schreiber/in', 'Signature': 'Unterschrift', 'Signatures': 'Unterschriften',
+  'Sign inside the box with your finger.': 'Unterschreibe mit dem Finger im Feld.', 'Clear': 'Leeren', 'Use this signature': 'Unterschrift übernehmen',
+  'Scorecard saved as a PDF in your downloads.': 'Schusszettel als PDF in den Downloads gespeichert.',
+  'Pinch or double-tap to zoom. The PDF looks exactly like this.': 'Zum Vergrößern aufziehen oder doppelt tippen. Das PDF sieht genau so aus.',
+  'On the scorecard': 'Auf dem Schusszettel', 'First and last name': 'Vor- und Nachname', 'e.g. Compound': 'z. B. Compound Herren', 'Who kept the score': 'Wer geschrieben hat',
+  'Archer and scorer sign on the screen. The signatures are stored with this session on this device.':
+    'Schütze/Schützin und Schreiber/in unterschreiben auf dem Bildschirm. Die Unterschriften werden mit dieser Einheit auf diesem Gerät gespeichert.',
+  'Signed': 'Unterschrieben', 'Not signed': 'Nicht unterschrieben', 'Sign again': 'Neu unterschreiben', 'Sign': 'Unterschreiben', 'Remove': 'Entfernen',
+  'Share PDF': 'PDF teilen', 'Save PDF': 'PDF speichern',
+  'The PDF is made on this device. Nothing is uploaded.': 'Das PDF entsteht auf diesem Gerät. Es wird nichts hochgeladen.',
+  'The PDF is made on this device and saved to your downloads. Sharing straight from the app works once it runs from its https address.':
+    'Das PDF entsteht auf diesem Gerät und landet in den Downloads. Direktes Teilen aus der App funktioniert, sobald sie über ihre https-Adresse läuft.',
+  'Your name': 'Dein Name', 'Name, club and class are printed on your scorecards.': 'Name, Verein und Klasse stehen auf deinen Schusszetteln.',
 });

@@ -503,7 +503,8 @@ const ScoreView = (() => {
       Charts.card('Arrow values', `${t.n} arrows`,
         Charts.hbars(order.filter(k => t.dist[k]).map(k => ({ label: k, chip: Rounds.ringClass(k === 'X' ? 10 : k === 'M' ? 0 : +k), value: t.dist[k], display: `${t.dist[k]} · ${U.pct(t.dist[k] / t.n)}` })))),
       h('section', { class: 'card flush' },
-        h('div', { class: 'card-head pad' }, h('h3', null, 'Scorecard')),
+        h('div', { class: 'card-head pad row-head' }, h('h3', null, 'Scorecard'),
+          h('a', { class: 'btn ghost small with-icon', href: '#/card/' + s.id }, Icon('edit'), 'Sign & export')),
         (() => { let run = 0, theirs = 0; return h('table', { class: 'board' },
           tracked ? h('thead', null, h('tr', null, h('th', null, 'End'), h('th', null, 'Arrows'), h('th', { class: 'num' }, 'End'), h('th', { class: 'num' }, 'Us'), h('th', { class: 'num' }, 'Them'))) : null,
           h('tbody', null, s.ends.map((e, i) => { const sum = U.sum(e.map(x => x.s)); run += sum;

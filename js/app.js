@@ -15,6 +15,7 @@ const App = (() => {
     let node;
     try {
       node = name === 'session' ? ScoreView.detail(arg)
+        : name === 'card' ? CardView.view(arg)
         : name === 'workout' ? PlanView.workoutView(arg)
         : name === 'gear' ? GearView.view(arg)
         : name === 'timer' ? TimerView.view()
@@ -27,7 +28,7 @@ const App = (() => {
     main.replaceChildren(node);
     // while a round is being scored the bottom bar makes room for the target
     document.body.classList.toggle('focus-mode', (name === 'score' && !!Store.state.active) || name === 'workout');
-    const tab = routes[name] ? name : name === 'session' ? 'stats' : name === 'workout' ? 'plan' : name === 'gear' ? 'me' : 'home';
+    const tab = routes[name] ? name : name === 'session' || name === 'card' ? 'stats' : name === 'workout' ? 'plan' : name === 'gear' ? 'me' : 'home';
     nav.querySelectorAll('a').forEach(a => {
       const on = a.dataset.tab === tab;
       a.classList.toggle('on', on);

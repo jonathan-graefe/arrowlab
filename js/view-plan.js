@@ -14,9 +14,9 @@ const PlanView = (() => {
     const s = statusOf(item, st);
     const meta = item.kind === 'strength' ? `${item.workout.scheme.name} · ${item.minutes} min`
       : item.kind === 'event' ? `${Plans.PRIORITY[item.priority].name} · ${Rounds.ROUNDS[item.roundId].short}` : `${item.arrows} arrows · ${item.minutes} min`;
-    return h('button', { class: 'plan-item' + (s.done ? ' done' : s.today ? ' today' : s.missed ? ' missed' : ''), type: 'button', onclick: () => itemSheet(item) },
+    return h('button', { class: 'plan-item' + (item.extra ? ' extra' : '') + (s.done ? ' done' : s.today ? ' today' : s.missed ? ' missed' : ''), type: 'button', onclick: () => itemSheet(item) },
       h('span', { class: 'list-icon' }, UI.icon(item.icon)),
-      h('span', { class: 'grow' }, h('b', null, item.title), h('small', null, meta)),
+      h('span', { class: 'grow' }, h('b', null, item.title), h('small', null, item.extra ? `${meta} · extra` : meta)),
       h('span', { class: 'status' }, s.done ? 'Done' : s.today ? 'Today' : s.missed ? 'Open' : ''));
   }
 
@@ -63,7 +63,11 @@ const PlanView = (() => {
       body.push(h('p', { class: 'muted' }, 'Score the round in the app — it is marked as a competition and counts separately in your statistics.'));
       actions.push(UI.btn('Edit', closeThen(() => eventSheet(e)), 'ghost'));
     }
-    sh = UI.sheet({ title: item.title, body: [h('p', { class: 'sub' }, `${U.fmtDateLong(item.date)} · ${Plans.PHASES[item.phase].name}`), ...body], actions });
+    if (item.extra) {
+      if (item.extra.note) body.push(h('p', { class: 'notes', translate: 'no' }, item.extra.note));
+      actions.push(UI.btn('Edit', closeThen(() => extraSheet(item.extra)), 'ghost'));
+    }
+    sh = UI.sheet({ title: item.title, body: [h('p', { class: 'sub' }, `${U.fmtDateLong(item.date)} · ${Plans.PHASES[item.phase].name}` + (item.extra ? ' · Extra training' : '')), ...body], actions });
   }
 
   const targetText = e => `${e.sets} × ${e.sec ? e.sec + ' s' : e.reps}${e.side ? ' per side' : ''}`;
@@ -133,6 +137,134 @@ const PlanView = (() => {
     });
   }
 
+  // ---------------------------------------------------------------- time off and extra trainings
+
+  const awayName = a => (Plans.AWAY[a.reason] || Plans.AWAY.other).name;
+  const awayMode = a => Plans.AWAY_MODE[a.mode] || Plans.AWAY_MODE.none;
+  const dayDate = date => U.fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' });
+
+  /** Add or edit days off the normal rhythm. `date` presets a new entry. */
+  function awaySheet(a, date) {
+    const st = Store.state, isNew = !a;
+    const form = a ? { ...a } : { id: U.uid(), from: date || U.today(), to: date || U.today(), reason: 'vacation', mode: 'none', note: '' };
+    const span = () => ({ ...form, to: form.to && form.to >= form.from ? form.to : form.from });
+    const modeText = h('p', { class: 'field-hint' }), effect = h('p', { class: 'note' });
+    const draw = () => {
+      modeText.replaceChildren(h('span', null, awayMode(form).text));
+      if (!form.from) { effect.replaceChildren(); return; }
+      const e = Plans.awayEffect(span(), st), n = e.shoot + e.strength;
+      effect.replaceChildren(...(n
+        ? [h('b', null, n === 1 ? `${n} planned session leaves the plan` : `${n} planned sessions leave the plan`), h('span', null, '. '),
+          h('span', null, 'The other days of these weeks are planned afresh. To make up for it, add an extra training on a free day.')]
+        : [h('span', null, 'No planned session falls into this time.')]));
+    };
+    const toInput = UI.input({ type: 'date', value: form.to, onchange: e => { form.to = e.target.value; draw(); } });
+    const save = () => {
+      if (!form.from) { UI.toast('Pick the first day.'); return; }
+      const entry = { ...span(), note: (form.note || '').trim() };
+      if (U.dayDiff(entry.from, entry.to) > 180) { UI.toast('Time off can be at most 180 days long.'); return; }
+      Store.update(x => { const i = x.plan.away.findIndex(y => y.id === entry.id); if (i >= 0) x.plan.away[i] = entry; else x.plan.away.push(entry); });
+      sh.close(); Rewards.sync(); App.render();
+    };
+    const sh = UI.sheet({
+      title: isNew ? 'Add time off' : 'Edit time off',
+      body: [
+        UI.field('Reason', UI.select(Object.entries(Plans.AWAY).map(([value, r]) => ({ value, label: r.name })), form.reason, v => { form.reason = v; })),
+        h('div', { class: 'grid2 dates' },
+          UI.field('From', UI.input({ type: 'date', value: form.from, onchange: e => { form.from = e.target.value; if (!form.to || form.to < form.from) { form.to = form.from; toInput.value = form.to; } draw(); } })),
+          UI.field('To', toInput)),
+        UI.field('Training on these days', UI.seg(Object.entries(Plans.AWAY_MODE).map(([value, m]) => ({ value, label: m.name })), form.mode, v => { form.mode = v; draw(); })),
+        modeText,
+        UI.field('Note', UI.input({ type: 'text', value: form.note || '', placeholder: 'Where to, or what for', oninput: e => form.note = e.target.value })),
+        effect,
+      ],
+      actions: [
+        isNew ? null : UI.btn('Delete', () => { sh.close(); Store.update(x => { x.plan.away = x.plan.away.filter(y => y.id !== form.id); }); Rewards.sync(); App.render(); }, 'ghost danger-text'),
+        UI.btn(isNew ? 'Add to calendar' : 'Save', save, 'primary grow'),
+      ].filter(Boolean),
+    });
+    draw();
+  }
+
+  /** Add or edit an extra training. `date` presets a new entry. */
+  function extraSheet(x, date) {
+    const st = Store.state, isNew = !x;
+    const form = x ? { ...x } : { id: U.uid(), date: date || U.today(), kind: 'shoot', type: Plans.suggestExtra(date || U.today(), st), note: '' };
+    const pick = h('div'), preview = h('p', { class: 'note' });
+    const drawPreview = () => {
+      const item = Plans.extraItem(form, st);
+      preview.replaceChildren(...(item ? [h('b', null, item.kind === 'strength' ? `${item.workout.scheme.name} · ${item.minutes} min` : `${item.arrows} arrows · ${item.minutes} min`),
+        h('br'), h('span', null, item.focus)] : []));
+    };
+    const draw = () => {
+      // the sessions on offer follow the round the plan trains for in that week
+      const indoor = Plans.weekPlan(U.weekStart(form.date || U.today()), st).round.env === 'indoor';
+      if (form.kind === 'shoot' && form.type === 'far' && indoor) form.type = 'volume';
+      const shoot = Object.entries(Plans.SHOOT).filter(([k]) => !(k === 'far' && indoor)).map(([k, d]) => ({ value: 's:' + k, label: d.title }));
+      const strength = Object.values(Plans.WORKOUTS).map(w => ({ value: 'k:' + w.id, label: w.title }));
+      pick.replaceChildren(UI.field('Session', UI.select([{ group: 'Shooting', options: shoot }, { group: 'Strength', options: strength }], (form.kind === 'strength' ? 'k:' : 's:') + form.type,
+        v => { form.kind = v[0] === 'k' ? 'strength' : 'shoot'; form.type = v.slice(2); drawPreview(); })));
+      drawPreview();
+    };
+    const save = () => {
+      if (!form.date) { UI.toast('Pick the day.'); return; }
+      const entry = { ...form, note: (form.note || '').trim() };
+      Store.update(y => { const i = y.plan.extras.findIndex(z => z.id === entry.id); if (i >= 0) y.plan.extras[i] = entry; else y.plan.extras.push(entry); });
+      sh.close(); Rewards.sync(); App.render();
+    };
+    const sh = UI.sheet({
+      title: isNew ? 'Add extra training' : 'Edit extra training',
+      body: [
+        UI.field('Date', UI.input({ type: 'date', value: form.date, onchange: e => { form.date = e.target.value; draw(); } })),
+        pick, preview,
+        UI.field('Note', UI.input({ type: 'text', value: form.note || '', placeholder: 'e.g. club evening, free afternoon', oninput: e => form.note = e.target.value })),
+        h('p', { class: 'field-hint' }, 'An extra training counts for the week once it is done. Left open, it does not hold the week back.'),
+      ],
+      actions: [
+        isNew ? null : UI.btn('Delete', () => { sh.close(); Store.update(y => { y.plan.extras = y.plan.extras.filter(z => z.id !== form.id); }); Rewards.sync(); App.render(); }, 'ghost danger-text'),
+        UI.btn(isNew ? 'Add to plan' : 'Save', save, 'primary grow'),
+      ].filter(Boolean),
+    });
+    draw();
+  }
+
+  /** What to add to the calendar. `date` presets time off and extra trainings. */
+  function addSheet(date) {
+    const option = (icon, title, text, fn) => h('button', { class: 'plan-item', type: 'button', onclick: () => { sh.close(); fn(); } },
+      h('span', { class: 'list-icon' }, UI.icon(icon)), h('span', { class: 'grow' }, h('b', null, title), h('small', null, text)));
+    const sh = UI.sheet({
+      title: 'Add to the calendar',
+      body: [
+        option('plus', 'Extra training', 'An additional session on a day of your choice, when an opportunity comes up.', () => extraSheet(null, date)),
+        option('away', 'Time off', 'Vacation, travel, illness: days without training, or with only part of it.', () => awaySheet(null, date)),
+        option('trophy', 'Competition', 'Ranked A, B or C. The plan is built around it.', () => eventSheet()),
+      ],
+    });
+  }
+
+  /** Time off as it shows on a day of the week list. */
+  const awayChip = a => h('button', { class: 'plan-away', type: 'button', onclick: () => awaySheet(a) },
+    Icon('away'), h('span', { class: 'grow' }, h('b', null, awayName(a)), a.note ? h('span', { translate: 'no' }, ` · ${a.note}`) : null),
+    h('small', null, awayMode(a).short));
+
+  function awayRow(a) {
+    const days = U.dayDiff(a.from, a.to) + 1, today = U.today();
+    return h('button', { class: 'list-row', type: 'button', onclick: () => awaySheet(a) },
+      h('span', { class: 'list-icon' }, Icon('away')),
+      h('span', { class: 'grow' }, h('b', null, h('span', null, awayName(a)), a.note ? h('span', { translate: 'no' }, ` · ${a.note}`) : null),
+        h('small', null, `${a.from === a.to ? dayDate(a.from) : `${U.fmtDate(a.from)} – ${U.fmtDate(a.to)}`} · ${days === 1 ? `${days} day` : `${days} days`} · ${awayMode(a).short}`)),
+      h('span', { class: 'list-value' }, h('small', null, a.from <= today ? 'now' : inDays(a.from))));
+  }
+
+  function extraRow(x, st) {
+    const item = Plans.extraItem(x, st);
+    return h('button', { class: 'list-row', type: 'button', onclick: () => extraSheet(x) },
+      h('span', { class: 'list-icon' }, UI.icon(item ? item.icon : 'plus')),
+      h('span', { class: 'grow' }, h('b', null, h('span', null, item ? item.title : 'Extra training'), x.note ? h('span', { translate: 'no' }, ` · ${x.note}`) : null),
+        h('small', null, `${dayDate(x.date)} · Extra training`)),
+      h('span', { class: 'list-value' }, h('small', null, inDays(x.date))));
+  }
+
   function eventRow(e, st) {
     const past = e.date < U.today();
     const r = Plans.eventRound(e, st);
@@ -148,12 +280,18 @@ const PlanView = (() => {
     const all = Plans.eventsOf(st.plan), today = U.today();
     const ahead = all.filter(e => e.date >= today), past = all.filter(e => e.date < today).reverse();
     const count = k => ahead.filter(e => e.priority === k).length;
+    // competitions, time off and extra trainings in one list, soonest first
+    const rows = [
+      ...ahead.map(e => ({ date: e.date, row: () => eventRow(e, st) })),
+      ...(st.plan.away || []).filter(a => a.from && a.to >= today).map(a => ({ date: a.from, row: () => awayRow(a) })),
+      ...(st.plan.extras || []).filter(x => x.date >= today).map(x => ({ date: x.date, row: () => extraRow(x, st) })),
+    ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     return h('section', { class: 'card flush' },
       h('div', { class: 'card-head pad row-head' },
-        h('div', null, h('h3', null, 'Competition calendar'),
-          h('p', { class: 'sub' }, ahead.length ? `${count('A')} main · ${count('B')} important · ${count('C')} training` : 'Add your competitions and rank them — the plan is built around them')),
-        UI.btn('+ Add', () => eventSheet(), 'ghost small')),
-      ahead.map(e => eventRow(e, st)),
+        h('div', null, h('h3', null, 'Calendar'),
+          h('p', { class: 'sub' }, ahead.length ? `${count('A')} main · ${count('B')} important · ${count('C')} training` : 'Competitions, time off and extra trainings — the plan is built around them')),
+        UI.btn('+ Add', () => addSheet(), 'ghost small')),
+      rows.map(x => x.row()),
       ahead.length && !count('A') ? h('p', { class: 'note pad-x' }, 'No main (A) competition ahead, so the plan runs rolling build blocks. Mark the one that matters most as A and the plan peaks for it.') : null,
       past.length ? h('details', { class: 'table-view pad-x' }, h('summary', null, `Past competitions (${past.length})`), past.map(e => eventRow(e, st))) : null,
       h('div', { class: 'legend-rows pad' }, ['A', 'B', 'C'].map(k => h('div', null, h('span', { class: 'prio prio-' + k }, k), h('span', null, h('b', null, Plans.PRIORITY[k].name + '. '), Plans.PRIORITY[k].text)))));
@@ -169,6 +307,7 @@ const PlanView = (() => {
         h('span', { class: 'outlook-date' }, U.fmtDate(w.week)),
         h('span', { class: 'grow' },
           h('span', { class: 'outlook-top' }, h('b', null, w.phaseInfo.name), w.wave ? h('small', null, w.wave) : null,
+            w.awayDays ? h('small', { class: 'outlook-away' }, w.awayDays === 1 ? `${w.awayDays} day off` : `${w.awayDays} days off`) : null,
             w.events.map(e => h('span', { class: 'prio prio-' + e.priority, title: e.name }, e.priority))),
           h('span', { class: 'outlook-bar' }, h('span', { style: { width: (w.targets.arrows / top * 100).toFixed(1) + '%' } }))),
         h('span', { class: 'outlook-value' }, U.fmt(w.targets.arrows)))));
@@ -187,11 +326,13 @@ const PlanView = (() => {
     const days = [];
     for (let d = 0; d < 7; d++) {
       const date = U.addDays(week, d);
-      const items = wp.items.filter(i => i.date === date);
-      days.push(h('div', { class: 'plan-day' + (date === U.today() ? ' is-today' : '') },
+      const items = wp.items.filter(i => i.date === date), away = Plans.awayOn(date, st.plan);
+      days.push(h('div', { class: 'plan-day' + (date === U.today() ? ' is-today' : '') + (away ? ' is-away' : '') },
         h('div', { class: 'plan-date' }, h('b', null, U.DAYS[d]), h('small', null, U.fmtDate(date))),
-        h('div', { class: 'plan-items' }, items.length ? items.map(i => itemRow(i, st)) : h('div', { class: 'plan-rest' }, 'Rest'))));
+        h('div', { class: 'plan-items' }, away ? awayChip(away) : null, items.length ? items.map(i => itemRow(i, st)) : away ? null : h('div', { class: 'plan-rest' }, 'Rest'))));
     }
+    // what gets added from the week list lands in that week: on today, or on its Monday
+    const addDate = U.today() >= week && U.today() <= U.addDays(week, 6) ? U.today() : week;
 
     return h('div', { class: 'page' },
       UI.header('Training plan', `${wp.round.env === 'indoor' ? 'Indoor' : 'Outdoor'} · training for ${wp.round.short}`,
@@ -205,11 +346,12 @@ const PlanView = (() => {
         h('div', { class: 'phase-head' }, h('h3', null, wp.phaseInfo.name), wp.wave && h('span', { class: 'tag' }, wp.wave), eventText && h('span', { class: 'tag gold' }, eventText)),
         h('p', { class: 'sub' }, wp.phaseInfo.text),
         UI.tiles(
-          UI.tile('Arrows', `${U.fmt(p.arrows)} / ${U.fmt(wp.targets.arrows)}`),
+          UI.tile('Arrows', `${U.fmt(p.arrows)} / ${U.fmt(p.targets.arrows)}`),
           UI.tile('Sessions', `${p.done} / ${p.planned}`),
           UI.tile('Strength', wp.scheme.name, wp.scheme.text, 'small-value')),
         UI.progress(p.done, p.planned)),
-      h('section', { class: 'card flush plan-week' }, days),
+      h('section', { class: 'card flush plan-week' }, days,
+        h('div', { class: 'plan-week-foot' }, UI.btn('+ Extra training', () => extraSheet(null, addDate), 'ghost small'), UI.btn('+ Time off', () => awaySheet(null, addDate), 'ghost small'))),
       calendarCard(st),
       outlookCard(st, thisWeek));
   }
@@ -348,5 +490,5 @@ const PlanView = (() => {
     });
   }
 
-  return { view, workoutView, strengthSheet, freeWorkoutSheet, itemSheet, itemRow, settings, eventSheet, inDays };
+  return { view, workoutView, strengthSheet, freeWorkoutSheet, itemSheet, itemRow, settings, eventSheet, awaySheet, extraSheet, addSheet, awayChip, inDays };
 })();

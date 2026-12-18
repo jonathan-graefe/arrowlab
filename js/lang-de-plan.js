@@ -220,4 +220,29 @@ I18n.register('de', {
   'Signals': 'Signale', 'Sound': 'Ton', 'Vibration': 'Vibration', 'Beep when the amber phase starts': 'Ton, wenn die Gelbphase beginnt', 'Count down the last 5 seconds': 'Die letzten 5 Sekunden herunterzählen',
   'The screen stays on while a timer runs. If the phone is locked or the app is in the background, the clock keeps the right time but beeps can be late.':
     'Der Bildschirm bleibt an, solange ein Timer läuft. Ist das Telefon gesperrt oder die App im Hintergrund, läuft die Uhr korrekt weiter, Töne können aber verspätet kommen.',
+  // ---- calendar: time off and extra trainings
+  'Calendar': 'Kalender', 'Competitions, time off and extra trainings — the plan is built around them': 'Wettkämpfe, Auszeiten und Zusatztrainings — der Plan richtet sich danach',
+  'Add to the calendar': 'Zum Kalender hinzufügen', 'Time off': 'Auszeit', 'Extra training': 'Zusatztraining', 'extra': 'zusätzlich',
+  '+ Extra training': '+ Zusatztraining', '+ Time off': '+ Auszeit',
+  'An additional session on a day of your choice, when an opportunity comes up.': 'Eine zusätzliche Einheit an einem Tag deiner Wahl, wenn sich eine Gelegenheit ergibt.',
+  'Vacation, travel, illness: days without training, or with only part of it.': 'Urlaub, Reise, Krankheit: Tage ohne Training oder nur mit einem Teil davon.',
+  'Ranked A, B or C. The plan is built around it.': 'Eingestuft als A, B oder C. Der Plan richtet sich danach.',
+  'Vacation': 'Urlaub', 'Travel': 'Reise', 'Work': 'Arbeit', 'Illness or injury': 'Krankheit oder Verletzung',
+  'No training': 'Kein Training', 'Strength only': 'Nur Kraft', 'Shooting only': 'Nur Schießen',
+  'no training': 'kein Training', 'strength only': 'nur Kraft', 'shooting only': 'nur Schießen',
+  'Nothing is planned on these days.': 'An diesen Tagen ist nichts geplant.',
+  'For days without the bow: shooting is dropped, strength sessions stay.': 'Für Tage ohne Bogen: Schießen entfällt, Krafteinheiten bleiben.',
+  'Strength sessions are dropped, shooting stays.': 'Krafteinheiten entfallen, Schießen bleibt.',
+  'Add time off': 'Auszeit eintragen', 'Edit time off': 'Auszeit bearbeiten', 'Reason': 'Grund', 'From': 'Von', 'To': 'Bis',
+  'Training on these days': 'Training an diesen Tagen', 'Note': 'Notiz', 'Where to, or what for': 'Wohin oder wofür',
+  '{n} planned session leaves the plan': '{n} geplante Einheit entfällt', '{n} planned sessions leave the plan': '{n} geplante Einheiten entfallen',
+  'The other days of these weeks are planned afresh. To make up for it, add an extra training on a free day.':
+    'Die übrigen Tage dieser Wochen werden neu geplant. Zum Ausgleich kannst du an einem freien Tag ein Zusatztraining eintragen.',
+  'No planned session falls into this time.': 'In diese Zeit fällt keine geplante Einheit.',
+  'Pick the first day.': 'Bitte den ersten Tag wählen.', 'Time off can be at most 180 days long.': 'Eine Auszeit kann höchstens 180 Tage dauern.',
+  'Add extra training': 'Zusatztraining eintragen', 'Edit extra training': 'Zusatztraining bearbeiten', 'Shooting': 'Schießen', 'Pick the day.': 'Bitte den Tag wählen.',
+  'e.g. club evening, free afternoon': 'z. B. Vereinsabend, freier Nachmittag', 'Add to plan': 'In den Plan',
+  'An extra training counts for the week once it is done. Left open, it does not hold the week back.':
+    'Ein Zusatztraining zählt für die Woche, sobald es erledigt ist. Bleibt es offen, hält es die Woche nicht auf.',
+  '{n} day': '{n} Tag', '{n} days': '{n} Tage', '{n} day off': '{n} Tag frei', '{n} days off': '{n} Tage frei', 'now': 'jetzt',
 });

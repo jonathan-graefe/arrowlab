@@ -19,6 +19,8 @@ const Icon = (() => {
     check: [p('M5 12.5l4.500 4.500L19 7.500')],
     plus: [p('M12 5v14M5 12h14')],
     minus: [p('M5 12h14')],
+    away: [['rect', { x: 4, y: 8, width: 16, height: 11, rx: 2 }], p('M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 13h16')],
+    share: [p('M12 15V4M8 8l4-4 4 4M5 13v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5')],
     fit: [p('M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4')],
     edit: [p('M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4')],
     trash: [p('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13')],

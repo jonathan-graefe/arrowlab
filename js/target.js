@@ -128,7 +128,7 @@ const Target = (() => {
    */
   function zoomable(svg, opts = {}) {
     const [x0, y0, w0, h0] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
-    const MAX = U.clamp(w0 / 2, 4, 40);              // closest view: about 2 cm of the face across the picture
+    const MAX = opts.max || U.clamp(w0 / 2, 4, 40);              // closest view: about 2 cm of the face across the picture
     let k = 1, cx = x0 + w0 / 2, cy = y0 + h0 / 2;   // zoom factor and the centre of the visible part
 
     const button = (icon, label, cls, fn) => h('button', { type: 'button', class: 'zoom-btn ' + cls, 'aria-label': label, onclick: fn }, Icon(icon));

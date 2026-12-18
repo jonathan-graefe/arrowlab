@@ -91,7 +91,11 @@ const MeView = (() => {
 
       h('section', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', null, 'Profile & goals')),
-        UI.field('Name', UI.input({ type: 'text', value: p.name, placeholder: 'Your first name', onchange: set('name') })),
+        UI.field('Name', UI.input({ type: 'text', value: p.name, placeholder: 'Your name', onchange: set('name') })),
+        h('div', { class: 'grid2' },
+          UI.field('Club', UI.input({ type: 'text', value: p.club || '', onchange: set('club') })),
+          UI.field('Class', UI.input({ type: 'text', value: p.division || '', placeholder: 'e.g. Compound', onchange: set('division') }))),
+        h('p', { class: 'field-hint' }, 'Name, club and class are printed on your scorecards.'),
         UI.field('Indoor goal round', UI.select(indoorChoices, indoorRound.id, setIndoorRound),
           'WA scoring counts only the inner 10 for compound; Vegas scoring counts the whole 10 ring and X as tie-break. Home, plan and badges follow this round.'),
         UI.field(null, UI.toggle('Count Vegas rounds in the WA statistics', p.vegasAsWA !== false, v => { Store.update(s => { s.profile.vegasAsWA = v; }); Rewards.sync(); App.render(); }),

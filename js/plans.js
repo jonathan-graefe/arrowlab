@@ -17,6 +17,19 @@ const Plans = (() => {
     B: { name: 'Important', icon: 'medal', text: 'A lighter week with a sharpening session before it, but no full taper.' },
     C: { name: 'Training competition', icon: 'flag', text: 'Shot out of full training. It takes the place of one session that week and nothing else changes.' },
   };
+  /** Days that leave the normal rhythm: why, and what is still possible on them. */
+  const AWAY = {
+    vacation: { name: 'Vacation' },
+    travel:   { name: 'Travel' },
+    work:     { name: 'Work' },
+    illness:  { name: 'Illness or injury' },
+    other:    { name: 'Other' },
+  };
+  const AWAY_MODE = {
+    none:     { name: 'No training',   short: 'no training',   text: 'Nothing is planned on these days.' },
+    strength: { name: 'Strength only', short: 'strength only', text: 'For days without the bow: shooting is dropped, strength sessions stay.' },
+    shoot:    { name: 'Shooting only', short: 'shooting only', text: 'Strength sessions are dropped, shooting stays.' },
+  };
   const WAVE = [0.9, 1.0, 1.1, 0.7];
   const WAVE_NAME = ['Load week 1', 'Load week 2', 'Peak week', 'Easy week'];
 
@@ -172,6 +185,19 @@ const Plans = (() => {
   /** The competition the plan is peaking for in a given week: the next main (A) one. */
   const target = (week, plan) => eventsOf(plan).find(e => e.priority === 'A' && e.date >= week) || null;
 
+  // ---- days off the rhythm
+  const awayOf = plan => (plan.away || []).filter(a => a.from && a.to);
+  /** The time off that covers a date, or null. Where two overlap, the one that rules out everything wins. */
+  function awayOn(date, plan) {
+    const hits = awayOf(plan).filter(a => a.from <= date && date <= a.to);
+    return hits.find(a => a.mode === 'none') || hits[0] || null;
+  }
+  /** Does this time off rule out a session of the given kind ('shoot' or 'strength')? */
+  const blocks = (a, kind) => !!a && (a.mode === 'none' || (kind === 'shoot' ? a.mode === 'strength' : a.mode === 'shoot'));
+  const WEEK = [0, 1, 2, 3, 4, 5, 6];
+  /** Days of a week on which nothing at all is possible. A streak week needs fewer training days for them. */
+  const daysOff = (week, plan) => WEEK.filter(d => (awayOn(U.addDays(week, d), plan) || {}).mode === 'none').length;
+
   function phaseOf(week, plan) {
     const t = target(week, plan);
     if (!t) return 'build';
@@ -262,8 +288,10 @@ const Plans = (() => {
     const scheme = waved && (afterMain || important) ? SCHEME.light : schemeOf(phase, wave);
     const items = [];
 
-    let shootDays = [...plan.shootDays].sort((a, b) => a - b);
-    let strengthDays = [...plan.strengthDays].sort((a, b) => a - b);
+    // time off comes first: its days leave the rhythm, and the week is planned afresh with the days that remain
+    const off = d => awayOn(U.addDays(week, d), plan);
+    let shootDays = [...plan.shootDays].sort((a, b) => a - b).filter(d => !blocks(off(d), 'shoot'));
+    let strengthDays = [...plan.strengthDays].sort((a, b) => a - b).filter(d => !blocks(off(d), 'strength'));
     const sharpenDays = new Set();
     for (const e of here) {
       const day = U.dayDiff(week, e.date), main = e.priority === 'A', pr = PRIORITY[e.priority] || PRIORITY.C;
@@ -305,10 +333,18 @@ const Plans = (() => {
       items.push(strengthItem(id, U.addDays(week, d), scheme, phase));
     });
 
+    // extra trainings: sessions added on top of the rhythm, on any day, time off included
+    for (const x of plan.extras || []) {
+      if (!x.date || x.date < week || x.date > end) continue;
+      const item = x.kind === 'strength' ? (WORKOUTS[x.type] ? strengthItem(x.type, x.date, scheme, phase) : null) : (SHOOT[x.type] ? shootItem(x.type, x.date, round, mult, phase) : null);
+      if (item) items.push({ ...item, ref: `${x.date}:x:${x.id}`, extra: x });
+    }
+
     const rank = { event: 0, shoot: 1, strength: 2 };
     items.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : rank[a.kind] - rank[b.kind]);
     return {
       week, phase, phaseInfo: PHASES[phase], wave: note, scheme, items, round, events: here,
+      away: awayOf(plan).filter(a => a.from <= end && a.to >= week), awayDays: WEEK.filter(d => off(d)).length,
       target: t, weeksToEvent: t ? weeksUntil(week, t.date) : null,
       targets: {
         arrows: U.sum(items.filter(i => i.kind === 'shoot').map(i => i.arrows)),
@@ -338,12 +374,48 @@ const Plans = (() => {
     const end = U.addDays(week, 6);
     const inWeek = d => d >= week && d <= end;
     const arrows = U.sum(state.sessions.filter(s => inWeek(s.date)).map(Stats.arrowCount));
-    const shoot = wp.items.filter(i => i.kind !== 'strength' && doneBy(i, state)).length;
-    const strength = wp.items.filter(i => i.kind === 'strength' && doneBy(i, state)).length;
-    const planned = wp.items.length;
-    const done = wp.items.filter(i => doneBy(i, state)).length;
-    return { wp, arrows, shoot, strength, planned, done, complete: planned > 0 && done >= planned };
+    // an extra training counts once it is done; left open, it does not hold the week back
+    const counted = wp.items.filter(i => !i.extra || doneBy(i, state));
+    const shoot = counted.filter(i => i.kind !== 'strength' && doneBy(i, state)).length;
+    const strength = counted.filter(i => i.kind === 'strength' && doneBy(i, state)).length;
+    const planned = counted.length;
+    const done = counted.filter(i => doneBy(i, state)).length;
+    const targets = {
+      arrows: U.sum(counted.filter(i => i.kind === 'shoot').map(i => i.arrows)),
+      shoot: counted.filter(i => i.kind !== 'strength').length,
+      strength: counted.filter(i => i.kind === 'strength').length,
+    };
+    return { wp, arrows, shoot, strength, planned, done, targets, complete: counted.some(i => !i.extra) && done >= planned };
   }
 
-  return { PHASES, PRIORITY, SHOOT, EX, WORKOUTS, SCHEME, weekPlan, doneBy, openRef, weekProgress, workout, phaseOf, eventsOf, eventRound, target };
+  /** The session type an extra training on this date would add best: the first one of the phase the week does not have yet. */
+  function suggestExtra(date, state) {
+    const wp = weekPlan(U.weekStart(date), state);
+    const have = new Set(wp.items.filter(i => i.kind === 'shoot').map(i => i.type));
+    const table = TEMPLATE[wp.phase], indoor = wp.round.env === 'indoor';
+    return table[table.length - 1].map(t => (t === 'far' && indoor ? 'volume' : t)).find(t => !have.has(t)) || 'technique';
+  }
+
+  /** The plan item an extra training { date, kind, type } turns into. */
+  function extraItem(x, state) {
+    if (!x.date) return null;
+    return weekPlan(U.weekStart(x.date), { ...state, plan: { ...state.plan, extras: [{ ...x, id: x.id || 'new' }] } }).items.find(i => i.extra) || null;
+  }
+
+  /** How many planned sessions a time off takes out of the plan: { shoot, strength }. */
+  function awayEffect(entry, state) {
+    const others = (state.plan.away || []).filter(a => a.id !== entry.id);
+    const without = { ...state, plan: { ...state.plan, away: others, extras: [] } };
+    const within = { ...state, plan: { ...state.plan, away: [...others, entry], extras: [] } };
+    const count = (st, week, kind) => weekPlan(week, st).items.filter(i => i.kind === kind).length;
+    const out = { shoot: 0, strength: 0 };
+    for (let w = U.weekStart(entry.from), n = 0; w <= entry.to && n < 60; w = U.addDays(w, 7), n++) {
+      out.shoot += count(without, w, 'shoot') - count(within, w, 'shoot');
+      out.strength += count(without, w, 'strength') - count(within, w, 'strength');
+    }
+    return out;
+  }
+
+  return { PHASES, PRIORITY, AWAY, AWAY_MODE, SHOOT, EX, WORKOUTS, SCHEME, weekPlan, doneBy, openRef, weekProgress, workout, phaseOf, eventsOf, eventRound, target,
+    awayOn, daysOff, suggestExtra, extraItem, awayEffect };
 })();

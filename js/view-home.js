@@ -27,7 +27,7 @@ const HomeView = (() => {
     const xp = Rewards.xp(st), lv = Rewards.level(xp.total);
     const sk = Stats.streaks(st), q = Rewards.quests(st);
     const week = Plans.weekPlan(U.weekStart(today), st);
-    const todays = week.items.filter(i => i.date === today);
+    const todays = week.items.filter(i => i.date === today), away = Plans.awayOn(today, st.plan);
     const upcoming = [...week.items, ...Plans.weekPlan(U.addDays(week.week, 7), st).items].find(i => i.date > today);
     const nextEvent = Plans.eventsOf(st.plan).find(e => e.date >= today);
     const hasData = st.sessions.length || st.strength.length;
@@ -51,8 +51,9 @@ const HomeView = (() => {
 
       h('section', { class: 'card flush' },
         h('div', { class: 'card-head pad' }, h('h3', null, 'Today'), h('p', { class: 'sub' }, `${week.phaseInfo.name}${week.wave ? ' · ' + week.wave : ''}`)),
+        away ? h('div', { class: 'pad-x' }, PlanView.awayChip(away)) : null,
         todays.length ? todays.map(i => PlanView.itemRow(i, st))
-          : h('div', { class: 'plan-rest pad' }, 'Rest day. ', upcoming ? `Next: ${upcoming.title} on ${U.DAYS_LONG[U.weekday(upcoming.date)]}.` : ''),
+          : h('div', { class: 'plan-rest pad' }, away ? null : 'Rest day. ', upcoming ? `Next: ${upcoming.title} on ${U.DAYS_LONG[U.weekday(upcoming.date)]}.` : ''),
         nextEvent ? h('a', { class: 'next-event', href: '#/plan' }, h('span', { class: 'prio prio-' + nextEvent.priority }, nextEvent.priority),
           h('span', { class: 'grow' }, h('b', null, nextEvent.name || 'Competition'), ` · ${U.fmtDate(nextEvent.date)} · ${PlanView.inDays(nextEvent.date)}`)) : null,
         h('div', { class: 'home-actions pad' },

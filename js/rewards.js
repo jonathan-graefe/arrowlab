@@ -154,7 +154,7 @@ const Rewards = (() => {
   /** The three weekly quests shown on the home screen. */
   function quests(state) {
     const p = Plans.weekProgress(U.weekStart(U.today()), state);
-    const t = p.wp.targets;
+    const t = p.targets;
     return {
       complete: p.complete,
       list: [

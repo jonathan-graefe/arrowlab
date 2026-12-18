@@ -409,16 +409,25 @@ const Stats = (() => {
     const perWeek = {};
     days.forEach(d => { const w = U.weekStart(d); perWeek[w] = (perWeek[w] || 0) + 1; });
     const thisWeek = U.weekStart(t);
-    let week = 0, w = (perWeek[thisWeek] || 0) >= 3 ? thisWeek : U.addDays(thisWeek, -7);
-    while ((perWeek[w] || 0) >= 3) { week++; w = U.addDays(w, -7); }
-    let bestWeek = 0, run = 0;
+    // A week counts with three training days. Time off lowers that by one day for every two days off, and a week
+    // that needs none is skipped: it neither counts nor breaks the run.
+    const need = c => Math.max(0, 3 - Math.floor(Plans.daysOff(c, state.plan) / 2));
+    const counts = c => (perWeek[c] || 0) >= need(c);
     const weeks = Object.keys(perWeek).sort();
+    let week = 0, bestWeek = 0, run = 0;
     if (weeks.length) {
+      // the week in progress adds to the run once it counts, and never breaks it
+      for (let c = need(thisWeek) && counts(thisWeek) ? thisWeek : U.addDays(thisWeek, -7); c >= weeks[0]; c = U.addDays(c, -7)) {
+        if (!need(c)) continue;
+        if (!counts(c)) break;
+        week++;
+      }
       for (let c = weeks[0]; c <= thisWeek; c = U.addDays(c, 7)) {
-        if ((perWeek[c] || 0) >= 3) { run++; bestWeek = Math.max(bestWeek, run); } else run = 0;
+        if (!need(c)) continue;
+        if (counts(c)) { run++; bestWeek = Math.max(bestWeek, run); } else run = 0;
       }
     }
-    return { day, week, bestWeek, activeDays: days.size, thisWeekDays: perWeek[thisWeek] || 0 };
+    return { day, week, bestWeek, activeDays: days.size, thisWeekDays: perWeek[thisWeek] || 0, need: need(thisWeek) };
   }
 
   function lifetime(state) {
