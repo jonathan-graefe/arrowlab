@@ -1,5 +1,5 @@
 /* Offline support: network first (so updates arrive immediately); the cached copy when offline or when the network is too slow. */
-const CACHE = 'arrowlab-v9';
+const CACHE = 'arrowlab-v10';
 const PATIENCE_MS = 2500;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',

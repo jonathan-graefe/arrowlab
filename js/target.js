@@ -82,6 +82,8 @@ const Target = (() => {
     const svg = s('svg', { viewBox: `${-V} ${-V} ${2 * V} ${2 * V}`, class: 'target', role: 'img', 'aria-label': face.name });
     svg.append(s('rect', { x: -V, y: -V, width: 2 * V, height: 2 * V, class: 'target-bg' }));
     svg.append(faceGroup(face));
+    const F = viewRadius(face, 'full');
+    svg.wholeBox = [-F, -F, 2 * F, 2 * F];
     svg.zoomLayers = [];
     if (opts.arrows) svg.zoomLayers.push(svg.appendChild(arrowDots(opts.arrows, V, opts.dia, !!opts.plotting)));
     if (opts.group) svg.zoomLayers.push(svg.appendChild(groupOverlay(opts.group, V)));
@@ -122,42 +124,39 @@ const Target = (() => {
   }
 
   /**
-   * Wraps a target picture so that it can be zoomed and moved.
+   * Zoom and move for one picture: takes the gestures on `frame` and moves the viewBox of `svg`.
    *   two fingers: pinch to zoom, and the picture follows the fingers
-   *   one finger:  moves the picture once it is zoomed in; on the whole picture it scrolls the page as usual
-   *   double tap:  zooms in on that point, or back out to the whole picture
-   *   mouse:       drag, double-click, pinch on a trackpad (Ctrl + wheel); the buttons do the same without gestures
-   * opts: { cls: class of the wrapper, compact: only the "whole picture" button, for small pictures }
+   *   one finger:  moves the picture once it is zoomed in
+   *   double tap:  zooms in on that point, or back out (not where a tap opens the full-screen view)
+   *   mouse:       drag, double-click, pinch on a trackpad (Ctrl + wheel)
+   * base: [x, y, w, h], the part of the picture shown at zoom 1.
+   * opts: { unit: width of the picture as it was drawn (marks are sized for it), closest: narrowest view in cm,
+   *         onTap: a single tap or click calls this instead of the double tap, wheel: a plain wheel zooms too,
+   *         onState(k, max): after every change }
    */
-  function zoomable(svg, opts = {}) {
-    const [x0, y0, w0, h0] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
-    const MAX = opts.max || U.clamp(w0 / 2, 4, 40);              // closest view: about 2 cm of the face across the picture
+  function zoomControl(svg, frame, base, opts = {}) {
+    let [x0, y0, w0, h0] = base;
+    const unit = opts.unit || w0;
+    const maxK = () => Math.max(1, w0 / opts.closest);
     let k = 1, cx = x0 + w0 / 2, cy = y0 + h0 / 2;   // zoom factor and the centre of the visible part
 
-    const button = (icon, label, cls, fn) => h('button', { type: 'button', class: 'zoom-btn ' + cls, 'aria-label': label, onclick: fn }, Icon(icon));
-    // quick taps add up: each one starts from where the running zoom is heading, not from where it happens to be
-    const fitBtn = button('fit', 'Show the whole picture', 'fit', () => glide(1));
-    const inBtn = button('plus', 'Zoom in', 'in', () => glide((goal || k) * 1.7));
-    const outBtn = button('minus', 'Zoom out', 'out', () => glide((goal || k) / 1.7));
-    const wrap = h('div', { class: (opts.cls || 'target-wrap') + ' zoom' + (opts.compact ? ' compact' : '') }, svg,
-      h('div', { class: 'zoom-btns' }, fitBtn, opts.compact ? null : [inBtn, outBtn]));
-
     function apply() {
+      k = U.clamp(k, 1, maxK());
       const w = w0 / k, hh = h0 / k;
       cx = U.clamp(cx, x0 + w / 2, x0 + w0 - w / 2);
       cy = U.clamp(cy, y0 + hh / 2, y0 + h0 - hh / 2);
       svg.setAttribute('viewBox', `${cx - w / 2} ${cy - hh / 2} ${w} ${hh}`);
-      for (const layer of svg.zoomLayers || []) layer.zoomTo(k);
-      const zoomed = k > 1.001;
-      wrap.classList.toggle('zoomed', zoomed);
-      fitBtn.disabled = !zoomed; outBtn.disabled = !zoomed; inBtn.disabled = k >= MAX - 0.001;
+      // marks keep their size on the screen: what counts is how much of the drawn picture's width is in view
+      for (const layer of svg.zoomLayers || []) layer.zoomTo(unit / w);
+      frame.classList.toggle('zoomed', k > 1.001);
+      if (opts.onState) opts.onState(k, maxK());
     }
     /** Zooms to factor nk and keeps the point under the screen position (px, py) where it is. */
     function zoomAt(nk, px, py) {
       const r = svg.getBoundingClientRect();
       const fx = r.width ? U.clamp((px - r.left) / r.width, 0, 1) : 0.5, fy = r.height ? U.clamp((py - r.top) / r.height, 0, 1) : 0.5;
       const sx = cx + (fx - 0.5) * w0 / k, sy = cy + (fy - 0.5) * h0 / k;
-      k = U.clamp(nk, 1, MAX);
+      k = U.clamp(nk, 1, maxK());
       cx = sx - (fx - 0.5) * w0 / k; cy = sy - (fy - 0.5) * h0 / k;
       apply();
     }
@@ -171,7 +170,7 @@ const Target = (() => {
     let gliding = 0, goal = null;                    // goal: the zoom factor a running glide is heading for
     const halt = () => { gliding++; goal = null; };  // a gesture takes over from a running glide
     function glide(target, px, py) {
-      const r = svg.getBoundingClientRect(), from = k, to = U.clamp(target, 1, MAX), run = ++gliding, t0 = performance.now();
+      const r = svg.getBoundingClientRect(), from = k, to = U.clamp(target, 1, maxK()), run = ++gliding, t0 = performance.now();
       if (px == null) { px = r.left + r.width / 2; py = r.top + r.height / 2; }
       goal = to;
       const finish = () => { if (run === gliding) { zoomAt(to, px, py); goal = null; gliding++; } };
@@ -186,14 +185,14 @@ const Target = (() => {
       requestAnimationFrame(step);
       setTimeout(finish, 240);                       // lands on the goal even where animation frames are held back
     }
-    const toggle = (px, py) => glide((goal || k) > 1.001 ? 1 : Math.min(MAX, 3), px, py);
-    const onControls = e => !!(e.target.closest && e.target.closest('.zoom-btns'));
+    const toggle = (px, py) => glide((goal || k) > 1.001 ? 1 : Math.min(maxK(), 3), px, py);
+    const onControls = e => !!(e.target.closest && e.target.closest('button'));
 
     // ---- touch
     let touch = null, tap = null, lastTap = null, lastTouch = 0;
     const at = t => ({ x: t.clientX, y: t.clientY });
     const pair = ts => { const a = at(ts[0]), b = at(ts[1]); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }; };
-    wrap.addEventListener('touchstart', e => {
+    frame.addEventListener('touchstart', e => {
       lastTouch = Date.now();
       if (onControls(e)) { touch = tap = null; return; }
       halt();
@@ -201,7 +200,7 @@ const Target = (() => {
       else if (e.touches.length === 1) { const p = at(e.touches[0]); tap = { ...p, t: e.timeStamp, still: true }; touch = k > 1.001 ? { two: false, ...p } : null; }
       else touch = tap = null;
     }, { passive: false });
-    wrap.addEventListener('touchmove', e => {
+    frame.addEventListener('touchmove', e => {
       if (tap && e.touches.length === 1 && Math.hypot(e.touches[0].clientX - tap.x, e.touches[0].clientY - tap.y) > 10) tap.still = false;
       if (!touch) return;
       if (touch.two && e.touches.length >= 2) {
@@ -217,43 +216,157 @@ const Target = (() => {
         touch = { two: false, ...n };
       }
     }, { passive: false });
-    wrap.addEventListener('touchend', e => {
+    frame.addEventListener('touchend', e => {
       lastTouch = Date.now();
       if (e.touches.length === 1) { touch = k > 1.001 ? { two: false, ...at(e.touches[0]) } : null; tap = null; return; }   // one finger of a pinch stays down: carry on moving
       if (e.touches.length) return;
       touch = null;
       if (k < 1.04 && k > 1) glide(1);                // a pinch that ends almost at the whole picture snaps back to it
       if (tap && tap.still && e.timeStamp - tap.t < 300) {
-        if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 40) {
+        if (opts.onTap) {
+          if (e.cancelable) e.preventDefault();       // no click on top of the tap
+          lastTap = null; opts.onTap();
+        } else if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 40) {
           if (e.cancelable) e.preventDefault();       // no click or double-click on top of the double tap
           toggle(tap.x, tap.y); lastTap = null;
         } else lastTap = { x: tap.x, y: tap.y, t: e.timeStamp };
       }
       tap = null;
     });
-    wrap.addEventListener('touchcancel', () => { touch = tap = null; });
+    frame.addEventListener('touchcancel', () => { touch = tap = null; });
 
     // ---- mouse and trackpad (a touch also sends mouse events afterwards: those are ignored)
     const fromTouch = () => Date.now() - lastTouch < 800;
-    wrap.addEventListener('mousedown', e => {
+    let pressed = null;                               // where the mouse button went down: a drag is not a click
+    frame.addEventListener('mousedown', e => {
+      pressed = e.button || onControls(e) ? null : at(e);
       if (e.button || fromTouch() || onControls(e) || k <= 1.001) return;
       let last = at(e);
       halt();
       const move = ev => { moveBy(ev.clientX - last.x, ev.clientY - last.y); last = at(ev); };
-      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); wrap.classList.remove('dragging'); };
+      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); frame.classList.remove('dragging'); };
       window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
-      wrap.classList.add('dragging');
+      frame.classList.add('dragging');
       e.preventDefault();
     });
-    wrap.addEventListener('dblclick', e => { if (!fromTouch() && !onControls(e)) toggle(e.clientX, e.clientY); });
-    wrap.addEventListener('wheel', e => {
-      if (!e.ctrlKey) return;                         // a plain wheel keeps scrolling the page
+    frame.addEventListener('click', e => {
+      if (!opts.onTap || fromTouch() || onControls(e) || !pressed || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 5) return;
+      opts.onTap();
+    });
+    frame.addEventListener('dblclick', e => { if (!opts.onTap && !fromTouch() && !onControls(e)) toggle(e.clientX, e.clientY); });
+    frame.addEventListener('wheel', e => {
+      if (!e.ctrlKey && !opts.wheel) return;          // a plain wheel keeps scrolling the page
       e.preventDefault(); halt();
-      zoomAt(k * Math.exp(-e.deltaY * 0.012), e.clientX, e.clientY);
+      zoomAt(k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.003)), e.clientX, e.clientY);
     }, { passive: false });
 
-    apply();
+    return {
+      apply, glide, toggle,
+      get k() { return goal || k; },
+      /** What is in view: its centre, width and height in cm. */
+      view: () => ({ cx, cy, w: w0 / k, h: h0 / k }),
+      /** Shows a part of the picture, all of it, as closely as the frame allows. */
+      show: v => { k = Math.min(w0 / v.w, h0 / v.h); cx = v.cx; cy = v.cy; halt(); apply(); },
+      /** The frame has another shape now (the phone was turned): same centre, same magnification. */
+      setBase: next => { const m = Math.min(w0, h0) / k; [x0, y0, w0, h0] = next; k = Math.min(w0, h0) / m; halt(); apply(); },
+    };
+  }
+
+  const zoomButton = (icon, label, cls, fn) => h('button', { type: 'button', class: 'zoom-btn ' + cls, 'aria-label': label, onclick: fn }, Icon(icon));
+  /** The narrowest view of a picture drawn `w` cm wide: about 2 cm of the face across the screen. */
+  const closestView = (w, max) => w / (max || U.clamp(w / 2, 4, 40));
+
+  /**
+   * Wraps a target picture so that it can be zoomed and moved in its frame; a tap opens it across the whole screen.
+   * In the frame: pinch, move with one finger once zoomed in, and the buttons. One finger on the whole picture scrolls the page as usual.
+   * opts: { cls: class of the wrapper, compact: only the "whole picture" button, for small pictures, max: largest zoom factor,
+   *         full: false for a picture that stays in its frame (then a double tap zooms) }
+   */
+  function zoomable(svg, opts = {}) {
+    const box = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+    const canFull = opts.full !== false;
+    let ctl = null;
+    const open = () => {
+      if (svg.parentNode !== wrap) return;
+      wrap.style.height = wrap.getBoundingClientRect().height + 'px';       // the frame keeps its place on the page while the picture is away
+      fullScreen(svg, box, { view: ctl.view(), max: opts.max, onClose: () => {
+        wrap.prepend(svg); wrap.style.height = ''; ctl.apply();
+        if (fullBtn && wrap.isConnected) fullBtn.focus({ preventScroll: true });
+      } });
+    };
+    // quick taps add up: each one starts from where the running zoom is heading, not from where it happens to be
+    const fitBtn = zoomButton('fit', 'Show the whole picture', 'fit', () => ctl.glide(1));
+    const inBtn = zoomButton('plus', 'Zoom in', 'in', () => ctl.glide(ctl.k * 1.7));
+    const outBtn = zoomButton('minus', 'Zoom out', 'out', () => ctl.glide(ctl.k / 1.7));
+    const fullBtn = canFull ? zoomButton('expand', 'Full screen', 'expand', open) : null;
+    const wrap = h('div', { class: (opts.cls || 'target-wrap') + ' zoom' + (opts.compact ? ' compact' : '') + (canFull ? ' opens' : '') }, svg,
+      fullBtn && !opts.compact ? h('div', { class: 'zoom-btns top' }, fullBtn) : null,
+      h('div', { class: 'zoom-btns' }, opts.compact ? fullBtn : null, fitBtn, opts.compact ? null : [inBtn, outBtn]));
+    ctl = zoomControl(svg, wrap, box, { closest: closestView(box[2], opts.max), onTap: canFull ? open : null,
+      onState: (k, max) => { const zoomed = k > 1.001; fitBtn.disabled = !zoomed; outBtn.disabled = !zoomed; inBtn.disabled = k >= max - 0.001; } });
+    ctl.apply();
     return wrap;
+  }
+
+  /**
+   * The picture across the whole screen. The same drawing is moved there and put back when the view closes.
+   * Here the whole face can be reached, also where the frame showed only its middle; Back, Escape and the button close it.
+   * box: the picture as it was drawn. opts: { view: what the frame showed, max, onClose() }
+   */
+  let fullView = null;
+  // the page was loaded again while the view was open: its step in the history is left over, so it is taken back
+  try { if (history.state && history.state.zoomFull) history.back(); } catch (e) { /* nothing to tidy */ }
+  function fullScreen(svg, box, opts = {}) {
+    if (fullView) return;
+    const whole = svg.wholeBox || box;
+    let ctl = null, done = false;
+    const stage = h('div', { class: 'zoom-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Group picture, full screen' });
+    /** The whole picture, widened or heightened to the shape of the screen. */
+    const fitted = () => {
+      const r = stage.getBoundingClientRect(), a = r.width && r.height ? r.height / r.width : 1;
+      let [x, y, w, hh] = whole;
+      if (a > hh / w) { const nh = w * a; y -= (nh - hh) / 2; hh = nh; } else { const nw = hh / a; x -= (nw - w) / 2; w = nw; }
+      return [x, y, w, hh];
+    };
+    const fitBtn = zoomButton('fit', 'Show the whole picture', 'fit', () => ctl.glide(1));
+    const inBtn = zoomButton('plus', 'Zoom in', 'in', () => ctl.glide(ctl.k * 1.7));
+    const outBtn = zoomButton('minus', 'Zoom out', 'out', () => ctl.glide(ctl.k / 1.7));
+    const closeBtn = zoomButton('close', 'Close', 'shut', () => close());
+    stage.append(svg, closeBtn, h('div', { class: 'zoom-btns' }, fitBtn, inBtn, outBtn));
+    document.body.append(stage);
+    document.body.classList.add('zoom-open');
+
+    ctl = zoomControl(svg, stage, fitted(), { unit: box[2], closest: closestView(box[2], opts.max), wheel: true,
+      onState: (k, max) => { const zoomed = k > 1.001; fitBtn.disabled = !zoomed; outBtn.disabled = !zoomed; inBtn.disabled = k >= max - 0.001; } });
+    ctl.show(opts.view || { cx: box[0] + box[2] / 2, cy: box[1] + box[3] / 2, w: box[2], h: box[3] });
+
+    const onResize = () => ctl.setBase(fitted());
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === '+' || e.key === '=') ctl.glide(ctl.k * 1.7);
+      else if (e.key === '-') ctl.glide(ctl.k / 1.7);
+      else if (e.key === '0') ctl.glide(1);
+    };
+    // Back closes the view; so does anything that takes the app to another page
+    const listeners = [['resize', onResize], ['keydown', onKey], ['popstate', () => finish()], ['hashchange', () => finish()]];
+    function finish() {
+      if (done) return;
+      done = true; fullView = null;
+      for (const [type, fn] of listeners) window.removeEventListener(type, fn);
+      stage.remove();
+      document.body.classList.remove('zoom-open');
+      if (opts.onClose) opts.onClose();
+    }
+    // the view has its own step in the history, so the Back button of the phone closes it and the page behind stays
+    let stepped = false;
+    try { history.pushState({ ...(history.state || {}), zoomFull: true }, ''); stepped = true; } catch (e) { /* closes without it */ }
+    function close() {
+      if (done) return;
+      if (stepped && history.state && history.state.zoomFull) { history.back(); setTimeout(finish, 500); } else finish();
+    }
+    for (const [type, fn] of listeners) window.addEventListener(type, fn);
+    fullView = { close };
+    closeBtn.focus({ preventScroll: true });
   }
 
   /**

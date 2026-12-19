@@ -295,7 +295,7 @@ const CardView = (() => {
     const drawPaper = () => {
       const g = Pdf.preview();
       draw(g, find(), Store.state);
-      paper.replaceChildren(...g.pages.map(p => Target.zoomable(p, { cls: 'paper-sheet', max: 6 })));
+      paper.replaceChildren(...g.pages.map(p => Target.zoomable(p, { cls: 'paper-sheet', max: 6, full: false })));
     };
     const change = fn => { Store.update(st => { const x = st.sessions.find(y => y.id === id); x.card = x.card || {}; fn(x.card, st); }); drawPaper(); };
 

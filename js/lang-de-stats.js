@@ -185,4 +185,5 @@ I18n.register('de', {
   'Tied matches at {n} m that went to a shoot-off': 'Unentschiedene Matches auf {n} m, die ins Stechen gingen',
   'Place {n} of {n}': 'Platz {n} von {n}',
   'Spread': 'Streuung',
+  'Full screen': 'Vollbild', 'Group picture, full screen': 'Trefferbild, Vollbild',
 });

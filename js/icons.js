@@ -22,6 +22,7 @@ const Icon = (() => {
     away: [['rect', { x: 4, y: 8, width: 16, height: 11, rx: 2 }], p('M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 13h16')],
     share: [p('M12 15V4M8 8l4-4 4 4M5 13v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5')],
     fit: [p('M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4')],
+    expand: [p('M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7')],
     edit: [p('M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4')],
     trash: [p('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13')],
     settings: [p('M4 7h9M17 7h3M4 17h3M11 17h9'), c(15, 7, 2), c(9, 17, 2)],
