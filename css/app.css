@@ -233,6 +233,8 @@ textarea.input { resize: vertical; }
 .board td:last-child, .board th:last-child { padding-right: 16px; }
 .board .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board .strong { font-weight: 700; }
+/* six tens in one end stay on one line on a phone */
+.board td.arrows { padding-left: 4px; padding-right: 4px; }
 .board tr.cur td { background: var(--accent-soft); }
 
 .hero { text-align: center; padding: 6px 0 2px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -698,3 +700,44 @@ button.member { cursor: pointer; }
 .board .num .icon { width: 16px; height: 16px; vertical-align: -3px; color: var(--good-text); }
 .sheet .board td:first-child, .sheet .board th:first-child { padding-left: 4px; }
 .sheet .board td:last-child, .sheet .board th:last-child { padding-right: 4px; }
+
+/* ---- archive: filters, month by month, rounds that unfold ---- */
+.arch-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 8px; align-items: stretch; }
+.arch-search { display: flex; gap: 8px; align-items: center; }
+.arch-search-box { position: relative; flex: 1 1 auto; min-width: 0; display: block; }
+.arch-search-box > .icon { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: var(--text-2); pointer-events: none; }
+.arch-search-box .input { padding-left: 38px; -webkit-appearance: none; appearance: none; }
+.arch-search-box .input::-webkit-search-decoration { -webkit-appearance: none; }
+.arch-filter { position: relative; width: 44px; height: 44px; box-shadow: none; }
+.arch-filter.on { border-color: var(--accent); color: var(--accent); }
+.arch-filter.on::after { content: attr(data-count); position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+  background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.arch-results { display: flex; flex-direction: column; gap: 10px; }
+.arch-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 2px 0; font-size: 13px; color: var(--text-2); }
+.arch-sum .link-btn { flex: none; padding: 0; }
+.arch-month { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 2px 0; }
+.arch-month h2 { font-size: 15px; font-weight: 600; }
+.arch-month small { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.arch-entry + .arch-entry { border-top: 1px solid var(--line); }
+.arch-entry > .list-row { border-top: 0; }
+.arch-entry > .list-row > .icon:last-child { transition: transform .15s; }
+.arch-entry.open > .list-row > .icon:last-child { transform: rotate(180deg); }
+.arch-thumb, .arch-entry .list-icon { width: 44px; height: 44px; flex: none; border-radius: 8px; }
+.arch-entry .list-icon { background: var(--surface-2); }
+.arch-thumb { overflow: hidden; display: block; line-height: 0; }
+.arch-thumb .arrow { stroke-width: .5px; opacity: 1; }
+.arch-thumb .arrow.scale { fill: rgba(16, 16, 16, .55); stroke-width: .4px; }
+.arch-mark { display: inline-flex; margin-left: 6px; color: var(--text-2); vertical-align: -2px; }
+.arch-mark .icon { width: 15px; height: 15px; }
+.arch-open { display: flex; flex-direction: column; gap: 12px; padding: 2px 0 16px; }
+.arch-open > :not(.board) { margin-left: 16px; margin-right: 16px; }
+.arch-open > .board { border-bottom: 1px solid var(--line); }
+.arch-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.arch-facts small { flex: 1 1 100%; font-size: 12px; color: var(--text-2); }
+.arch-pics { display: grid; gap: 10px; width: calc(100% - 32px); max-width: 300px; align-self: center; }
+.arch-pics.many { grid-template-columns: 1fr 1fr; max-width: none; }
+.arch-pics figure { margin: 0; min-width: 0; }
+.arch-pics figcaption { margin-top: 6px; font-size: 12px; color: var(--text-2); text-align: center; }
+.arch-none { font-size: 13px; }
+.arch-more { display: flex; flex-direction: column; gap: 8px; align-items: center; padding-top: 4px; }
+

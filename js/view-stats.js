@@ -1,5 +1,5 @@
 'use strict';
-/* Statistics: scores, grouping, training load, strength and the full log. One filter row scopes every chart. */
+/* Statistics: scores, grouping, training load and strength. One filter row scopes every chart. The list of all entries is the archive (view-archive.js). */
 const StatsView = (() => {
   const { h } = U;
   const f = { round: null, period: 0, tab: 'scores', exercise: null };
@@ -20,11 +20,12 @@ const StatsView = (() => {
       options: m.ids.filter(id => (Rounds.ROUNDS[id].full ? (id === goals.indoor || id === goals.outdoor || id === f.round || shot.has(id)) : complete.has(id))).map(id => ({ value: id, label: Rounds.ROUNDS[id].name })) }))
       .filter(m => m.options.length);
     const from = f.period ? U.addDays(U.today(), -f.period) : null;
-    const tabs = { scores, groups, load, strength, log };
+    const tabs = { scores, groups, load, strength };
+    if (!tabs[f.tab]) f.tab = 'scores';
     const roundScoped = f.tab === 'scores' || f.tab === 'groups';
     return h('div', { class: 'page' },
-      UI.header('Statistics', 'Everything is computed from your own logs'),
-      UI.seg([{ value: 'scores', label: 'Scores' }, { value: 'groups', label: 'Groups' }, { value: 'load', label: 'Load' }, { value: 'strength', label: 'Strength' }, { value: 'log', label: 'Log' }],
+      UI.header('Statistics', 'Everything is computed from your own logs', h('a', { class: 'btn ghost small with-icon', href: '#/archive' }, Icon('note'), 'Archive')),
+      UI.seg([{ value: 'scores', label: 'Scores' }, { value: 'groups', label: 'Groups' }, { value: 'load', label: 'Load' }, { value: 'strength', label: 'Strength' }],
         f.tab, v => { f.tab = v; App.render(); }, 'tabs'),
       h('div', { class: 'filters' },
         roundScoped ? UI.select(choice, f.round, v => { f.round = v; App.render(); }, 'Round') : null,
@@ -331,24 +332,5 @@ const StatsView = (() => {
     return out;
   }
 
-  // ---------------------------------------------------------------- log
-
-  function strengthRow(g) {
-    const xp = Rewards.xp(Store.state).perLog[g.id] || 0;
-    return h('button', { class: 'list-row', type: 'button', onclick: () => PlanView.strengthSheet(g) },
-      h('span', { class: 'list-icon' }, Icon('dumbbell')),
-      h('span', { class: 'grow' }, h('b', null, g.title), h('small', null, `${U.fmtDate(g.date)} · ${g.durationMin || '–'} min`)),
-      h('span', { class: 'list-value' }, h('b', null, String(U.sum(g.entries.map(e => e.sets.filter(x => x.done).length)))), h('small', null, `sets · +${xp} XP`)));
-  }
-
-  function log(st, from) {
-    const all = [...st.sessions.map(s => ({ date: s.date, time: s.time, s })), ...st.strength.map(g => ({ date: g.date, time: 'zz', g }))]
-      .filter(x => !from || x.date >= from).sort(Stats.byDate).reverse();
-    if (!all.length) return UI.empty('note', 'Nothing logged in this period', 'Every scoring session, practice and workout is listed here.');
-    const shown = all.slice(0, 150);
-    return h('section', { class: 'card flush' }, shown.map(x => x.s ? ScoreView.sessionRow(x.s) : strengthRow(x.g)),
-      all.length > shown.length ? h('p', { class: 'muted pad' }, `Showing the latest ${shown.length} of ${all.length} entries.`) : null);
-  }
-
-  return { view, strengthRow };
+  return { view };
 })();

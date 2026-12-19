@@ -3,7 +3,7 @@
 const App = (() => {
   const routes = { home: HomeView.view, plan: PlanView.view, score: ScoreView.view, stats: StatsView.view, me: MeView.view };
   // while a coach looks at an athlete's shared data, only the screens that show things are open
-  const VIEWABLE = new Set(['home', 'plan', 'stats', 'session', 'card', 'gear', 'coach']);
+  const VIEWABLE = new Set(['home', 'plan', 'stats', 'archive', 'session', 'card', 'gear', 'coach']);
   const SHARING = new Set(['share', 'coach', 'club', 'comp']);
   const main = document.getElementById('app');
   const nav = document.getElementById('nav');
@@ -24,7 +24,7 @@ const App = (() => {
     let { name, arg } = route();
     if (Store.viewing && !VIEWABLE.has(name)) {
       if (SHARING.has(name)) Store.leave();               // back to one's own clubs and competitions
-      else { history.replaceState(null, '', '#/stats'); name = 'stats'; arg = ''; readOnly(); }
+      else { history.replaceState(history.state, '', '#/stats'); name = 'stats'; arg = ''; readOnly(); }
     }
     if (name !== 'comp') Share.unfollow();
     let node;
@@ -33,6 +33,7 @@ const App = (() => {
         : name === 'share' ? ShareView.hub()
         : SHARING.has(name) ? ShareView.open(name, arg)
         : name === 'card' ? CardView.view(arg)
+        : name === 'archive' ? ArchiveView.view()
         : name === 'workout' ? PlanView.workoutView(arg)
         : name === 'gear' ? GearView.view(arg)
         : name === 'timer' ? TimerView.view()
@@ -46,7 +47,7 @@ const App = (() => {
     ShareView.bar();
     // while a round is being scored the bottom bar makes room for the target
     document.body.classList.toggle('focus-mode', (name === 'score' && !!Store.state.active) || name === 'workout');
-    const tab = routes[name] ? name : name === 'session' || name === 'card' ? 'stats' : name === 'workout' ? 'plan' : name === 'gear' || SHARING.has(name) ? 'me' : 'home';
+    const tab = routes[name] ? name : name === 'session' || name === 'card' || name === 'archive' ? 'stats' : name === 'workout' ? 'plan' : name === 'gear' || SHARING.has(name) ? 'me' : 'home';
     nav.querySelectorAll('a').forEach(a => {
       const on = a.dataset.tab === tab;
       a.classList.toggle('on', on);
@@ -54,12 +55,28 @@ const App = (() => {
     });
   }
 
-  window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  // A new screen starts at the top. Going back returns to where the screen was scrolled to, so a long list is not lost
+  // by looking at one of its entries. Each history entry carries a mark; a mark seen before means "been here".
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  const scrolled = new Map();
+  let marks = 0, here = null;
+  function arrive() {
+    const seen = history.state && history.state.mark;
+    here = seen || `${Date.now()}.${++marks}`;
+    if (!seen) history.replaceState({ mark: here }, '');
+    return scrolled.get(here) || 0;
+  }
+  window.addEventListener('hashchange', () => {
+    if (here) scrolled.set(here, window.scrollY);
+    render();
+    window.scrollTo(0, arrive());
+  });
   I18n.set(Store.state.profile.lang);
   MeView.applyTheme();
   Rewards.sync();
   Store.onBlocked = readOnly;
   render();
+  arrive();
   // sharing: sends what changed, and redraws when a club or competition has news
   Share.start(() => { const n = route().name; if (!Store.viewing && (n === 'home' || n === 'share' || n === 'me')) render(); });
 

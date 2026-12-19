@@ -10,7 +10,7 @@ const ShareView = (() => {
   const when = ms => (ms ? `${U.fmtDate(U.iso(new Date(ms)))}, ${clock(ms)}` : '–');
   const onPage = (kind, id) => location.hash.startsWith(`#/${kind}/${id}`);
   /** Changes the address without a new history entry and draws the page. */
-  function go(hash) { history.replaceState(null, '', hash); App.render(); window.scrollTo(0, 0); }
+  function go(hash) { history.replaceState(history.state, '', hash); App.render(); window.scrollTo(0, 0); }
   /** A button action that talks to the service: the button waits, errors are said. */
   const run = (fn, after) => async e => {
     const b = e && e.currentTarget;

@@ -81,7 +81,7 @@ const HomeView = (() => {
           h('small', null, `${U.fmt(lv.toNext)} XP to level ${lv.level + 1}`))),
 
       recent.length ? h('section', { class: 'card flush' },
-        h('div', { class: 'card-head pad row-head' }, h('h3', null, 'Latest sessions'), h('a', { class: 'link', href: '#/stats' }, 'Statistics')),
+        h('div', { class: 'card-head pad row-head' }, h('h3', null, 'Latest sessions'), h('a', { class: 'link', href: '#/archive' }, 'Archive')),
         recent.map(ScoreView.sessionRow)) : null);
   }
 

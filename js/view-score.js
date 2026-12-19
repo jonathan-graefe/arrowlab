@@ -370,9 +370,10 @@ const ScoreView = (() => {
       h('span', { class: 'list-value' }, h('b', null, String(s.arrows)), h('small', null, `arrows · +${xp} XP`)));
   }
 
+  let recentKind = 'all';   // filter of the recent sessions: all, scored rounds, or practice without scoring
   function startScreen() {
     const st = Store.state;
-    const recent = [...st.sessions].sort(Stats.byDate).reverse().slice(0, 8);
+    const recent = [...st.sessions].sort(Stats.byDate).reverse().filter(x => recentKind === 'all' || (x.kind === 'score') === (recentKind === 'score')).slice(0, 8);
     const quick = id => { const r = Rounds.ROUNDS[id]; return h('button', { class: 'quick', type: 'button', onclick: () => begin({ roundId: id }) },
       h('span', { class: 'quick-icon' }, Icon(r.team ? 'users' : r.env === 'indoor' ? 'indoor' : 'outdoor')), h('b', null, r.short),
       h('small', null, `${Rounds.arrowsIn(r)} arrows · ${Rounds.stagesOf(r).map(x => x.distance).join('/')} m`)); };
@@ -391,11 +392,29 @@ const ScoreView = (() => {
         UI.btn('Log arrows without scoring', () => logPractice(), 'ghost grow'),
         h('a', { class: 'btn ghost grow with-icon', href: '#/timer' }, Icon('timer'), 'Timer')),
       h('section', { class: 'card flush' },
-        h('div', { class: 'card-head pad' }, h('h3', null, 'Recent sessions')),
-        recent.length ? recent.map(sessionRow) : h('p', { class: 'muted pad' }, 'Nothing logged yet. Start with a round above.')));
+        h('div', { class: 'card-head pad row-head' }, h('h3', null, 'Recent sessions'), st.sessions.length ? h('a', { class: 'link', href: '#/archive' }, 'Archive') : null),
+        st.sessions.length ? h('div', { class: 'pad-x' }, UI.seg([{ value: 'all', label: 'All' }, { value: 'score', label: 'Rounds' }, { value: 'practice', label: 'Practice' }],
+          recentKind, v => { recentKind = v; App.render(); })) : null,
+        recent.length ? recent.map(sessionRow)
+          : h('p', { class: 'muted pad' }, st.sessions.length ? 'Nothing of this kind yet.' : 'Nothing logged yet. Start with a round above.')));
   }
 
   function view() { return Store.state.active ? scoring() : startScreen(); }
+
+  /** The scorecard of a round: every end with its arrows, the end sum and the running total. */
+  function scoreTable(s) {
+    const multi = Stats.staged(s), m = Stats.match(s);
+    const tracked = !!(m && s.team.them && s.team.them.some(v => v != null));
+    let run = 0, theirs = 0;
+    return h('table', { class: 'board' },
+      tracked ? h('thead', null, h('tr', null, h('th', null, 'End'), h('th', null, 'Arrows'), h('th', { class: 'num' }, 'End'), h('th', { class: 'num' }, 'Us'), h('th', { class: 'num' }, 'Them'))) : null,
+      h('tbody', null, s.ends.map((e, i) => { const sum = U.sum(e.map(x => x.s)); run += sum;
+        const sp = Rounds.endSpec(s, i);
+        if (tracked && s.team.them[i] != null) theirs += s.team.them[i];
+        return [multi && i === sp.first ? h('tr', { class: 'board-sep' }, h('td', { colspan: 4 }, `${sp.distance} m · ${Rounds.FACES[sp.faceId].short}`)) : null,
+          h('tr', null, h('td', null, String(i + 1)), h('td', { class: 'arrows' }, h('div', { class: 'chips' }, e.map(UI.chip))), h('td', { class: 'num' }, String(sum)), h('td', { class: 'num strong' }, String(run)),
+            tracked ? h('td', { class: 'num' }, s.team.them[i] != null ? String(theirs) : '') : null)]; })));
+  }
 
   function detail(id) {
     const st = Store.state;
@@ -456,7 +475,6 @@ const ScoreView = (() => {
         ['Opponent', h('span', { translate: 'no' }, s.team.opponent || '–'), m.them != null ? `${m.them} points` : null],
         m.shootOff ? ['Shoot-off', `${m.shootOff.us} : ${m.shootOff.them}`, m.shootOff.us === m.shootOff.them && m.shootOff.closest ? (m.shootOff.closest === 'us' ? 'our arrow was closer' : 'their arrow was closer') : null] : null,
       ]));
-    const tracked = !!(m && s.team.them && s.team.them.some(v => v != null));
 
     const groupCards = segs.map(seg => {
       const g = Stats.group(seg.arrows);
@@ -508,16 +526,9 @@ const ScoreView = (() => {
       h('section', { class: 'card flush' },
         h('div', { class: 'card-head pad row-head' }, h('h3', null, 'Scorecard'),
           h('a', { class: 'btn ghost small with-icon', href: '#/card/' + s.id }, Icon('edit'), 'Sign & export')),
-        (() => { let run = 0, theirs = 0; return h('table', { class: 'board' },
-          tracked ? h('thead', null, h('tr', null, h('th', null, 'End'), h('th', null, 'Arrows'), h('th', { class: 'num' }, 'End'), h('th', { class: 'num' }, 'Us'), h('th', { class: 'num' }, 'Them'))) : null,
-          h('tbody', null, s.ends.map((e, i) => { const sum = U.sum(e.map(x => x.s)); run += sum;
-            const sp = Rounds.endSpec(s, i);
-            if (tracked && s.team.them[i] != null) theirs += s.team.them[i];
-            return [multi && i === sp.first ? h('tr', { class: 'board-sep' }, h('td', { colspan: 4 }, `${sp.distance} m · ${Rounds.FACES[sp.faceId].short}`)) : null,
-              h('tr', null, h('td', null, String(i + 1)), h('td', null, h('div', { class: 'chips' }, e.map(UI.chip))), h('td', { class: 'num' }, String(sum)), h('td', { class: 'num strong' }, String(run)),
-                tracked ? h('td', { class: 'num' }, s.team.them[i] != null ? String(theirs) : '') : null)]; }))); })()),
+        scoreTable(s)),
       h('section', { class: 'card' }, info), notes, del);
   }
 
-  return { view, detail, begin, logPractice, sessionRow, WIND };
+  return { view, detail, begin, logPractice, sessionRow, scoreTable, WIND };
 })();

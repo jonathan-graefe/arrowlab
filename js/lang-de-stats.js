@@ -129,4 +129,18 @@ I18n.register('de', {
   'The PDF is made on this device and saved to your downloads. Sharing straight from the app works once it runs from its https address.':
     'Das PDF entsteht auf diesem Gerät und landet in den Downloads. Direktes Teilen aus der App funktioniert, sobald sie über ihre https-Adresse läuft.',
   'Your name': 'Dein Name', 'Name, club and class are printed on your scorecards.': 'Name, Verein und Klasse stehen auf deinen Schusszetteln.',
+  // archive
+  'Archive': 'Archiv', 'Every round, practice and workout': 'Alle Runden, Trainings und Krafteinheiten',
+  'All rounds': 'Alle Runden', 'All time': 'Alle Zeiträume', 'Last {n} days': 'Letzte {n} Tage', 'Last {n} months': 'Letzte {n} Monate', 'Custom range': 'Eigener Zeitraum',
+  'Period': 'Zeitraum', 'Search': 'Suche', 'Search notes, titles, scores': 'Notizen, Titel, Ergebnisse', 'Filter and sort': 'Filtern und sortieren',
+  '{n} entries': '{n} Einträge', '{n} entry': '{n} Eintrag', 'best {n}': 'Bestwert {n}', 'average {n}': 'Schnitt {n}', 'Reset filters': 'Filter zurücksetzen',
+  'Nothing matches these filters': 'Kein Eintrag passt zu diesen Filtern', 'Widen the period, pick another round or clear the search.': 'Erweitere den Zeitraum, wähle eine andere Runde oder leere die Suche.',
+  'Nothing logged yet': 'Noch nichts eingetragen',
+  'Every scored round, practice and workout is kept here, with its scorecard and group picture.': 'Hier liegen alle gewerteten Runden, Trainings und Krafteinheiten – mit Schusszettel und Trefferbild.',
+  '{n} of {n} entries shown': '{n} von {n} Einträgen angezeigt', 'Show more': 'Mehr anzeigen',
+  'No arrow positions were recorded for this round, so there is no group picture.': 'Für diese Runde wurden keine Pfeilpositionen gesetzt, deshalb gibt es kein Trefferbild.',
+  'Full analysis': 'Ganze Auswertung', 'Sort by': 'Sortieren nach', 'Newest': 'Neueste', 'Oldest': 'Älteste', 'Best score': 'Bestes Ergebnis',
+  'Best score lists scored rounds only. Across different rounds the arrow average decides.': 'Bestes Ergebnis zeigt nur gewertete Runden. Bei verschiedenen Runden entscheidet der Pfeilschnitt.',
+  'Occasion': 'Anlass', 'Training rounds': 'Trainingsrunden', 'Complete rounds only': 'Nur vollständige Runden', 'Only rounds with a group picture': 'Nur Runden mit Trefferbild',
+  'Only entries with notes': 'Nur Einträge mit Notizen', 'Reset': 'Zurücksetzen', 'Done|sheet': 'Fertig', 'Nothing of this kind yet.': 'Noch nichts dieser Art.',
 });
