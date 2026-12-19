@@ -93,6 +93,7 @@ const ArchiveView = (() => {
 
   function unfolded(x, pb) {
     const s = x.s, t = x.t, r = Rounds.ROUNDS[s.roundId], m = Stats.match(s), face = Stats.faceOf(s);
+    const comp = s.comp && Share.compOf(s.comp), where = comp && Share.compPlace(comp);
     const result = !m || !m.result ? null : h('span', { class: 'tag ' + (m.result === 'win' ? 'good' : m.result === 'loss' ? 'bad' : '') },
       (m.result === 'win' ? 'Won' : m.result === 'loss' ? 'Lost' : 'Tied') + (m.them != null ? ` ${m.us} : ${m.them}` : ''));
     return h('div', { class: 'arch-open' },
@@ -101,6 +102,8 @@ const ArchiveView = (() => {
         !t.complete && h('span', { class: 'tag' }, 'Partial round'),
         h('small', null, [U.fmtDateLong(s.date) + (s.time ? `, ${s.time}` : ''), r.name,
           face.compoundInner ? `${t.tens} × 10, ${t.nines} × 9` : `${t.tens} × 10, ${t.xs} × X`].join(' · '))),
+      comp ? h('p', { class: 'arch-rank' }, Icon('trophy'), h('a', { class: 'link', href: '#/comp/' + comp.id, translate: 'no' }, comp.name || '–'),
+        where ? h('span', null, `Place ${where.place} of ${where.of}`, where.division ? h('span', { translate: 'no' }, ` · ${where.division}`) : null) : null) : null,
       s.notes ? h('p', { class: 'notes', translate: 'no' }, s.notes) : null,
       pictures(s),
       ScoreView.scoreTable(s),
@@ -149,8 +152,8 @@ const ArchiveView = (() => {
     const arrows = U.sum(list.map(x => (x.s ? Stats.arrowCount(x.s) : 0)));
     const parts = [list.length === 1 ? '1 entry' : `${U.fmt(list.length)} entries`];
     if (arrows) parts.push(`${U.fmt(arrows)} arrows`);
-    // one format only: its best and average complete round
-    if (rounds.length && rounds.length === list.length && new Set(rounds.map(x => x.s.roundId)).size === 1) {
+    // one format only: its best and average complete round (open-ended formats have no round total to compare)
+    if (rounds.length && rounds.length === list.length && new Set(rounds.map(x => x.s.roundId)).size === 1 && Rounds.arrowsIn(Rounds.ROUNDS[rounds[0].s.roundId])) {
       const done = rounds.filter(x => x.t.complete).map(x => x.t.total);
       if (done.length) parts.push(`best ${Math.max(...done)}`, `average ${U.fmt(U.mean(done), 1)}`);
     }

@@ -49,12 +49,76 @@ const StatsView = (() => {
     ];
   }
 
+  /** Single-arrow shoot-offs: how the one arrow that counts scores, how close it is, and how often it wins. */
+  function shootOffs(st, r, from) {
+    const so = Stats.shootOffs(st, r.id, from), A = so.arrows, face = Rounds.FACES[r.face];
+    if (!A.length) {
+      return UI.empty('target', 'No shoot-offs in this period', 'Every shoot-off arrow is kept with its value, how far it was from the centre and, if you like, whether it won.',
+        UI.btn('Note shoot-offs', () => ScoreView.begin({ roundId: r.id }), 'primary'));
+    }
+    const share = (list, test) => (list.length ? list.filter(test).length / list.length : NaN);
+    const ten = a => a.s >= 10, avgOf = list => U.mean(list.map(a => a.s));
+    const cm = A.map(a => a.cm).filter(v => v != null).sort((p, q) => p - q);
+    const won = A.filter(a => a.outcome === 'win').length, lost = A.filter(a => a.outcome === 'loss').length;
+    // the yardstick: every other arrow at this distance on the same face, in the same period
+    const usual = Stats.scoredLike(st, r.like, from).filter(s => !Rounds.ROUNDS[s.roundId].shootOff && s.faceId === r.face).flatMap(s => Stats.own(s));
+    const uCm = usual.filter(a => a.px != null).map(a => Math.hypot(a.px, a.py));
+    const comp = A.filter(a => a.competition), train = A.filter(a => !a.competition);
+    const out = [];
+    out.push(UI.tiles(
+      UI.tile('Shoot-offs', String(A.length), so.sessions.length === 1 ? '1 session' : `${so.sessions.length} sessions`),
+      UI.tile('Arrow average', U.fmt(avgOf(A), 2), usual.length ? `${U.signed(avgOf(A) - avgOf(usual), 2)} vs your other arrows at ${r.distance} m` : null),
+      UI.tile('10s', U.pct(share(A, ten)), `${A.filter(ten).length} of ${A.length}` + (usual.length ? ` · otherwise ${U.pct(share(usual, ten))}` : '')),
+      face.compoundInner ? UI.tile('9 or better', U.pct(share(A, a => a.s >= 9)), `${A.filter(a => a.s >= 9).length} of ${A.length}`)
+        : UI.tile('X', U.pct(share(A, a => a.x)), `${A.filter(a => a.x).length} of ${A.length}`),
+      cm.length ? UI.tile('From the centre', `${U.fmt(U.mean(cm), 1)} cm`, uCm.length ? `otherwise ${U.fmt(U.mean(uCm), 1)} cm` : `${cm.length} plotted`) : null,
+      cm.length ? UI.tile('Closest arrow', `${U.fmt(Math.min(...cm), 1)} cm`, `half of them within ${U.fmt(U.quantile(cm, 0.5), 1)} cm`) : null,
+      won + lost ? UI.tile('Shoot-offs won', `${won} of ${won + lost}`, U.pct(won / (won + lost))) : null,
+      comp.length && train.length ? UI.tile('In competition', U.fmt(avgOf(comp), 2), `${comp.length} arrows · training ${U.fmt(avgOf(train), 2)}`) : null));
+
+    const plotted = A.filter(a => a.px != null), g = Stats.group(plotted);
+    if (plotted.length) {
+      out.push(Charts.card('Where shoot-off arrows land', `${plotted.length} plotted arrows` + (g ? ' · cross = centre, ellipse = 2σ' : ''),
+        [Target.zoomable(Target.render(face, { arrows: plotted, dia: Gear.dia(st, r.env), group: g, zoom: g && g.r95 + g.offset < Rounds.ringWidth(face) * 3 ? 'gold' : 'full' })),
+          g ? UI.rows([['Centre of all arrows', `${U.fmt(g.offset, 1)} cm`, g.offset > g.sigma * 0.25 ? `towards ${g.clock} o’clock` : 'well centred'],
+            ['Spread', `σ ${U.fmt(g.sigma, 1)} cm`, `${U.fmt(Stats.mrad(g.sigma, r.distance), 2)} mrad`]]) : null]));
+    }
+
+    const per = so.sessions.map(s => { const list = A.filter(a => a.id === s.id), c = list.map(a => a.cm).filter(v => v != null), w = list.filter(a => a.outcome === 'win').length, l = list.filter(a => a.outcome === 'loss').length;
+      return { s, n: list.length, avg: avgOf(list), tens: list.filter(ten).length, cm: U.mean(c), won: w + l ? `${w} of ${w + l}` : '–' }; });
+    const table = { head: ['Date', 'Arrows', 'Average', '10s', 'From the centre (cm)', 'Won'], rows: per.map(x => [U.fmtDate(x.s.date) + (x.s.competition ? ' · competition' : ''), x.n, U.fmt(x.avg, 2), x.tens, U.fmt(x.cm, 1), x.won]).reverse() };
+    if (per.length > 1) {
+      out.push(Charts.card('Session by session', 'Average shoot-off arrow',
+        Charts.line({ series: [{ name: 'Arrow average', color: C1, points: per.map((x, i) => ({ x: i, y: x.avg })) }], refs: usual.length ? [{ y: avgOf(usual), label: `Other arrows ${U.fmt(avgOf(usual), 2)}` }] : [],
+          ticks: Charts.spreadTicks(per.length, i => U.fmtDate(per[i].s.date), 4), tipTitle: i => `${U.fmtDate(per[i].s.date)} · ${per[i].n} arrows`, digits: 2, height: 170 }), table));
+    } else out.push(Charts.card('Session by session', null, UI.rows(per.map(x => [U.fmtDate(x.s.date), `avg ${U.fmt(x.avg, 2)}`, `${x.n} arrows · ${x.tens} × 10`])), table));
+
+    const order = Rounds.keypadValues(face).map(v => v.label), dist = {};
+    A.forEach(a => { const k = Rounds.label(a); (dist[k] = dist[k] || { n: 0, won: 0, lost: 0 }).n++; if (a.outcome === 'win') dist[k].won++; if (a.outcome === 'loss') dist[k].lost++; });
+    out.push(Charts.card('Arrow values', `${A.length} arrows`,
+      Charts.hbars(order.filter(k => dist[k]).map(k => ({ label: k, chip: Rounds.ringClass(k === 'X' ? 10 : k === 'M' ? 0 : +k), value: dist[k].n, display: `${dist[k].n} · ${U.pct(dist[k].n / A.length)}` })))));
+    if (won + lost >= 2) {
+      out.push(Charts.card('What an arrow was worth', 'Shoot-offs with a result, by the value of your arrow',
+        UI.rows(order.filter(k => dist[k] && dist[k].won + dist[k].lost).map(k => [h('span', { class: 'chip ' + Rounds.ringClass(k === 'X' ? 10 : k === 'M' ? 0 : +k) }, k), `won ${dist[k].won} of ${dist[k].won + dist[k].lost}`, U.pct(dist[k].won / (dist[k].won + dist[k].lost))]))));
+    }
+    if (so.matches.length) {
+      out.push(Charts.card('Shoot-offs in matches', `Tied matches at ${r.distance} m that went to a shoot-off`,
+        UI.rows(so.matches.map(m => [U.fmtDate(m.date, { day: 'numeric', month: 'short', year: 'numeric' }), `${m.us} : ${m.them}`, m.won === true ? 'Won' : m.won === false ? 'Lost' : 'Not recorded']).reverse())));
+    }
+    return out;
+  }
+
   function scores(st, from) {
-    const r = Rounds.ROUNDS[f.round], face = Rounds.FACES[Rounds.stagesOf(r)[0].face], goal = Rounds.goalFor(st.profile, r.id);
+    const r = Rounds.ROUNDS[f.round];
+    if (r.shootOff) return shootOffs(st, r, from);
+    const face = Rounds.FACES[Rounds.stagesOf(r)[0].face], goal = Rounds.goalFor(st.profile, r.id);
     const list = Stats.rounds(st, r.id, from);
+    // ends shot on two faces: every session at this distance counts, also practice
+    const ap = Stats.arrowProfile(Stats.scoredLike(st, r.id, from));
+    const arrowCard = ap ? ScoreView.arrowCard(ap, `${ap.sessions === 1 ? '1 session' : `${ap.sessions} sessions`} on two faces at ${r.distance} m · ${U.fmt(ap.n)} arrows`) : null;
     if (!list.length) {
-      return UI.empty('target', `No ${r.short} rounds in this period`, 'Score a full round and the trend, distribution and fatigue analysis appear here.',
-        UI.btn('Score a round', () => ScoreView.begin({ roundId: r.id }), 'primary'));
+      return [UI.empty('target', `No ${r.short} rounds in this period`, 'Score a full round and the trend, distribution and fatigue analysis appear here.',
+        UI.btn('Score a round', () => ScoreView.begin({ roundId: r.id }), 'primary')), arrowCard];
     }
     const T = list.map(s => Stats.totals(s)), tot = T.map(t => t.total);
     const n = Rounds.arrowsIn(r), outdoor = !face.compoundInner;      // "outdoor" here = the face has an X ring
@@ -102,6 +166,7 @@ const StatsView = (() => {
           ['Best end ever', U.fmt(Math.max(...T.map(t => t.bestEnd).filter(isFinite)))],
         ])],
       { head: ['End', 'Arrow average', 'Rounds'], rows: prof.map(p => [p.end, U.fmt(p.avg, 2), p.n]) }));
+    if (arrowCard) out.push(arrowCard);
 
     const rd = Stats.ringDist(list);
     const order = Rounds.keypadValues(face).map(v => v.label);
@@ -153,7 +218,8 @@ const StatsView = (() => {
   // ---------------------------------------------------------------- groups
 
   function groups(st, from) {
-    const r = Rounds.ROUNDS[f.round];
+    // shoot-off arrows are part of everything shot at their distance: the groups are those of the round they belong to
+    const r = Rounds.ROUNDS[f.round].shootOff ? Rounds.ROUNDS[Rounds.ROUNDS[f.round].like] : Rounds.ROUNDS[f.round];
     if (r.stages) {
       return UI.empty('scope', 'This round has several distances', `Groups in centimetres cannot be pooled across ${r.stages.map(x => x.distance).join(', ')} m. Open a ${r.short} session to see the group at each distance, or pick a single-distance round above.`);
     }

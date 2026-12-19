@@ -138,8 +138,8 @@ I18n.register('de', {
   'Target face': 'Auflage', 'Single spot': 'Einzelspot', 'Vertical triple': 'Dreifach vertikal', 'Triangle (Vegas)': 'Dreieck (Vegas)', 'Triangle': 'Dreieck',
   'Top': 'Oben', 'Middle': 'Mitte', 'Bottom': 'Unten', 'Bottom left': 'Unten links', 'Bottom right': 'Unten rechts',
   'top': 'obere', 'middle': 'mittlere', 'bottom': 'untere', 'bottom left': 'untere linke', 'bottom right': 'untere rechte',
-  'On a triple face every arrow is plotted on its own spot, and the statistics compare the three spots.':
-    'Auf einer Dreifachauflage wird jeder Pfeil auf seinem eigenen Spot gesetzt, und die Statistik vergleicht die drei Spots.',
+  'On a triple face every arrow is plotted on its own spot, and the statistics compare the spots.':
+    'Auf einer Dreifachauflage wird jeder Pfeil auf seinem eigenen Spot gesetzt, und die Statistik vergleicht die Spots.',
   'Team mate': 'Mannschaftskollege', 'Team mates': 'Mannschaftskollegen', 'Archer {n}': 'Schütze {n}', 'Name — optional': 'Name — optional',
   'Enter the opponent’s score end by end': 'Ergebnis des Gegners Passe für Passe eintragen',
   'The shaft diameter decides line cutters and the size of the arrow marks.': 'Der Schaftdurchmesser entscheidet über Linientreffer und die Größe der Pfeilmarken.',

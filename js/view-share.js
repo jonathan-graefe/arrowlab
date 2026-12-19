@@ -137,7 +137,7 @@ const ShareView = (() => {
       [...s.comps].sort((a, b) => String(b.date).localeCompare(String(a.date))).map(c => h('a', { class: 'list-row', href: '#/comp/' + c.id },
         h('span', { class: 'list-icon' }, Icon('trophy')),
         h('span', { class: 'grow' }, h('b', { translate: 'no' }, c.name || '–'), h('small', null, compSub(c))),
-        h('span', { class: 'list-value' }, h('small', null, c.gone ? 'deleted' : c.closed ? 'closed' : c.joined ? 'taking part' : c.admin ? 'organiser' : 'watching')), Icon('next'))),
+        h('span', { class: 'list-value' }, h('small', null, c.gone ? (Share.compSaved(c) ? 'saved results' : 'deleted') : c.closed ? 'closed' : c.joined ? 'taking part' : c.admin ? 'organiser' : 'watching')), Icon('next'))),
       s.comps.length ? null : h('p', { class: 'muted pad-x' }, 'To take part in a competition, open the link the organiser sent you.'));
   }
 
@@ -443,7 +443,7 @@ const ShareView = (() => {
     });
   }
 
-  function compEntrySheet(c, row, labels) {
+  function compEntrySheet(c, row, labels, fixed) {
     let total = 0;
     const sh = UI.sheet({
       title: h('span', { translate: 'no' }, row.name || '–'),
@@ -455,13 +455,15 @@ const ShareView = (() => {
           h('tbody', null, row.rows.map((r, i) => { total += row.ends[i]; return h('tr', null, h('td', null, String(i + 1)), h('td', { translate: 'no' }, r), h('td', { class: 'num' }, String(row.ends[i])), h('td', { class: 'num' }, h('b', null, String(total)))); })))
           : h('p', { class: 'muted' }, 'No arrows yet.'),
       ],
-      actions: c.admin ? [UI.btn('Remove from the competition', () => UI.confirm('Remove this entry?', 'The archer disappears from the ranking. With the link for archers they could join again.', 'Remove',
+      actions: c.admin && !fixed ? [UI.btn('Remove from the competition', () => UI.confirm('Remove this entry?', 'The archer disappears from the ranking. With the link for archers they could join again.', 'Remove',
         run(() => Share.compKick(c.id, row.slot), () => { sh.close(); App.render(); }), true), 'ghost block danger-text')] : null,
     });
   }
 
   let shownClass = {};            // competition id -> class the board is filtered to
   let stamp = null;               // the "as of" text of the board on screen
+  let showSaved = {};             // competition id -> the saved copy is on screen instead of the live ranking
+  const stampText = ms => `${new Date(ms).toLocaleDateString(I18n.locale, { day: 'numeric', month: 'short', year: 'numeric' })}, ${clock(ms)}`;
 
   function compPage(arg) {
     const ref = Share.parse(arg), id = ref ? ref.id : arg;
@@ -493,16 +495,44 @@ const ShareView = (() => {
       if (stale(key)) { fresh[key] = Date.now(); Share.compRefresh(id, true).then(changed => redraw(!changed), () => {}); }
       if (Share.following() !== id) Share.follow(id, live ? 10000 : 60000, redraw);
     }
-    if (c.gone) return h('div', { class: 'page' }, UI.backHeader(h('span', { translate: 'no' }, c.name || '–'), null, null, '#/share'),
+    const saved = Share.compSaved(c);
+    if (c.gone && !saved) return h('div', { class: 'page' }, UI.backHeader(h('span', { translate: 'no' }, c.name || '–'), null, null, '#/share'),
       UI.empty('info', 'This competition no longer exists', 'It was deleted, or its 60 days are over.', UI.btn('Remove from my list', () => { Share.forgetComp(id); back(); }, 'primary')));
+    // fixed: the copy saved on this device is on screen, not the ranking of the service
+    const fixed = !!saved && (c.gone || !!showSaved[id]), B = fixed ? { rows: saved.rows, slot: saved.slot } : c;
 
     const inner = round && Rounds.FACES[Rounds.stagesOf(round)[0].face].compoundInner;
     const labels = inner ? ['10', '9'] : ['10+X', 'X'], of = round ? Rounds.arrowsIn(round) : 0;
-    const cls = Share.classes(c), pick = cls.some(k => k.key === shownClass[id]) ? shownClass[id] : '';
-    const rows = Share.ranking(c, pick), all = Object.keys(c.rows || {}).length;
+    const cls = Share.classes(B), pick = cls.some(k => k.key === shownClass[id]) ? shownClass[id] : '';
+    const rows = Share.ranking(B, pick), all = Object.keys(B.rows || {}).length;
     const mine = c.joined ? c.rows[c.slot] : null, scoring = st.active && st.active.comp === id, linked = st.sessions.some(s => s.comp === id);
 
-    const entryCard = c.joined ? section('Your entry', null,
+    const keep = async e => {
+      const b = e && e.currentTarget;
+      if (b) b.disabled = true;
+      const current = await Share.compKeep(id);
+      delete showSaved[id];
+      if (onPage('comp', id)) App.render();
+      UI.toast(current ? 'Results saved on this device.' : 'Saved what this device saw last. The service could not be reached.', current ? 2500 : 5000);
+    };
+    const people = n => (n === 1 ? '1 archer' : `${n} archers`);
+    const savedCard = c.gone ? null
+      : fixed ? null
+      : !c.kept ? (all ? section('Keep the results', c.expires ? `The link works until about ${U.fmtDate(U.iso(new Date(c.expires)), { day: 'numeric', month: 'long', year: 'numeric' })}. Save the ranking with everyone’s ends on this device and it stays readable after that.`
+          : 'Save the ranking with everyone’s ends on this device and it stays readable when the link has expired.',
+        UI.btn('Save results on this device', keep, 'ghost block')) : null)
+      : section('Saved results', `${people(Object.keys(c.kept.rows).length)} · saved ${stampText(c.kept.at)}`,
+        h('p', { class: 'field-hint' }, Share.compSavedOld(c) ? 'The ranking has changed since you saved it.' : 'This copy stays on this device when the link has expired.'),
+        Share.compSavedOld(c) ? UI.btn('Save again', keep, 'primary block') : null,
+        Share.compSavedOld(c) ? UI.btn('Show the saved results', () => { showSaved[id] = true; App.render(); window.scrollTo({ top: 0 }); }, 'ghost block') : null,
+        UI.btn('Delete the saved copy', () => UI.confirm('Delete the saved results?', 'Only the copy on this device is deleted. The ranking stays online as long as the link works.', 'Delete', () => { Share.compUnkeep(id); App.render(); }, true), 'ghost block danger-text'));
+    const fixedNote = !fixed ? null : c.gone
+      ? note(saved.auto ? `This link no longer works. These are the results as this device saw them last, ${stampText(saved.t || saved.at)}.`
+        : `This link no longer works. These are the results you saved, ${stampText(saved.at)}.`)
+      : h('div', { class: 'note' }, h('p', null, `These are the results you saved, ${stampText(saved.at)}. The live ranking has changed since.`),
+        UI.btn('Back to the live ranking', () => { delete showSaved[id]; App.render(); }, 'ghost small'));
+
+    const entryCard = fixed ? null : c.joined ? section('Your entry', null,
       UI.rows([['Archer', h('span', { translate: 'no' }, [c.who.name, c.who.division].filter(Boolean).join(' · '))],
         ['Status', !mine || !mine.n ? 'Not started' : scoring ? `Shooting · ${mine.n} of ${of} arrows` : 'Finished', mine && mine.n ? String(mine.total) : null]]),
       scoring ? UI.btn('Continue scoring', () => { location.hash = '#/score'; }, 'primary block')
@@ -518,19 +548,20 @@ const ShareView = (() => {
 
     return h('div', { class: 'page' },
       UI.backHeader(h('span', { translate: 'no' }, c.name || '–'), `${compSub(c)}`,
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Invite', onclick: () => compInviteSheet(c) }, Icon('share')), '#/share'),
-      offNote(),
+        c.gone ? null : h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Invite', onclick: () => compInviteSheet(c) }, Icon('share')), '#/share'),
+      c.gone ? null : offNote(),
       c.place ? h('p', { class: 'muted small place', translate: 'no' }, c.place) : null,
-      c.closed ? note('This competition is closed. The ranking is final.') : null,
+      fixedNote,
+      c.closed && !fixed ? note('This competition is closed. The ranking is final.') : null,
       entryCard,
 
       h('section', { class: 'card flush' },
         h('div', { class: 'card-head pad' }, h('h3', null, 'Ranking'),
-          h('p', { class: 'sub' }, h('span', null, all === 1 ? `${all} archer` : `${all} archers`), ' · ', stamp = h('span', null, asOf()))),
+          h('p', { class: 'sub' }, h('span', null, people(all)), ' · ', fixed ? h('span', null, 'saved on this device') : stamp = h('span', null, asOf()))),
         cls.length > 1 ? h('div', { class: 'pad-x' }, UI.seg([{ value: '', label: 'All' }, ...cls.map(k => ({ value: k.key, label: k.name }))], pick, v => { shownClass[id] = v; App.render(); }, 'scroll')) : null,
         rows.length ? h('table', { class: 'board rank' },
           h('thead', null, h('tr', null, h('th', { class: 'num' }, '#'), h('th', null, 'Archer'), h('th', { class: 'num col-n' }, 'Arrows'), h('th', { class: 'num' }, labels[0]), h('th', { class: 'num' }, labels[1]), h('th', { class: 'num col-total' }, 'Total'))),
-          h('tbody', null, rows.map(r => h('tr', { class: (r.own ? 'own' : '') + (r.n ? '' : ' idle'), onclick: () => compEntrySheet(c, r, labels) },
+          h('tbody', null, rows.map(r => h('tr', { class: (r.own ? 'own' : '') + (r.n ? '' : ' idle'), onclick: () => compEntrySheet(c, r, labels, fixed) },
             h('td', { class: 'num' }, r.place ? String(r.place) : '–'),
             h('td', { translate: 'no' }, h('b', null, r.name || '–'), h('small', null, [r.club, cls.length > 1 && !pick ? r.division : ''].filter(Boolean).join(' · '))),
             h('td', { class: 'num col-n' }, r.done && r.n ? Icon('check') : of ? `${r.n}/${of}` : String(r.n)),
@@ -539,13 +570,16 @@ const ShareView = (() => {
           : h('p', { class: 'muted pad-x' }, 'Nobody has joined yet.'),
         rows.length ? h('p', { class: 'field-hint pad-x' }, `Ranked by total, then ${labels[0]}, then ${labels[1]}. Tap a line for the ends.`) : null),
 
-      c.admin ? section('Organiser', 'You created this competition.',
+      savedCard,
+      c.gone ? UI.btn('Remove from my list', () => UI.confirm('Remove this competition from your list?', 'The saved results are deleted from this device. This cannot be undone.', 'Remove', () => { Share.forgetComp(id); back(); }, true), 'ghost block danger-text')
+      : fixed ? null
+      : c.admin ? section('Organiser', 'You created this competition.',
         h('div', { class: 'controls wrap' },
           UI.btn(c.closed ? 'Reopen' : 'Close competition', () => (c.closed ? run(() => Share.compClose(id, false), () => App.render())()
             : UI.confirm('Close this competition?', 'Nobody can change a score any more and the ranking is final. You can reopen it.', 'Close', run(() => Share.compClose(id, true), () => App.render()))), 'ghost grow'),
-          UI.btn('Delete', () => UI.confirm('Delete this competition for everyone?', 'The ranking and all entries are deleted and the links stop working. Everyone keeps their own session in their log.', 'Delete', run(() => Share.compDelete(id), back), true), 'ghost grow danger-text')),
+          UI.btn('Delete', () => UI.confirm('Delete this competition for everyone?', ['The ranking and all entries are deleted and the links stop working. Everyone keeps their own session in their log.', c.kept ? ' ' : null, c.kept ? 'The results you saved stay on this device.' : null], 'Delete', run(() => Share.compDelete(id), () => (c.kept ? App.render() : back())), true), 'ghost grow danger-text')),
         h('p', { class: 'field-hint' }, 'Tap a line in the ranking to remove an entry.'))
-        : UI.btn('Remove from my list', () => UI.confirm('Remove this competition from your list?', c.joined ? 'Your entry stays in the ranking. Use Withdraw to take it off.' : 'You can open it again with its link.', 'Remove', () => { Share.forgetComp(id); back(); }), 'ghost block'));
+        : UI.btn('Remove from my list', () => UI.confirm('Remove this competition from your list?', [c.joined ? 'Your entry stays in the ranking. Use Withdraw to take it off.' : 'You can open it again with its link.', c.kept ? ' ' : null, c.kept ? 'The saved results are deleted from this device.' : null], 'Remove', () => { Share.forgetComp(id); back(); }), 'ghost block'));
   }
 
   // ---------------------------------------------------------------- pieces for other screens

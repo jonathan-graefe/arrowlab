@@ -132,3 +132,27 @@ I18n.register('de', {
   'Your entry stays in the ranking. Use Withdraw to take it off.': 'Deine Meldung bleibt in der Rangliste. Mit „Zurückziehen“ nimmst du sie heraus.',
   'You can open it again with its link.': 'Mit seinem Link kannst du ihn wieder öffnen.',
 });
+
+/* Results of a competition kept on this device */
+I18n.register('de', {
+  'saved results': 'Ergebnisse gespeichert', 'Keep the results': 'Ergebnisse behalten', 'Saved results': 'Gespeicherte Ergebnisse',
+  'The link works until about {s}. Save the ranking with everyone’s ends on this device and it stays readable after that.':
+    'Der Link funktioniert bis etwa {s}. Speichere die Rangliste mit allen Passen auf diesem Gerät, dann bleibt sie auch danach lesbar.',
+  'Save the ranking with everyone’s ends on this device and it stays readable when the link has expired.':
+    'Speichere die Rangliste mit allen Passen auf diesem Gerät, dann bleibt sie lesbar, wenn der Link abgelaufen ist.',
+  'Save results on this device': 'Ergebnisse auf diesem Gerät speichern', 'saved {s}': 'gespeichert am {s}', 'saved on this device': 'auf diesem Gerät gespeichert',
+  'The ranking has changed since you saved it.': 'Die Rangliste hat sich seit dem Speichern geändert.',
+  'This copy stays on this device when the link has expired.': 'Diese Kopie bleibt auf diesem Gerät, auch wenn der Link abgelaufen ist.',
+  'Save again': 'Erneut speichern', 'Show the saved results': 'Gespeicherte Ergebnisse anzeigen', 'Delete the saved copy': 'Gespeicherte Kopie löschen',
+  'Delete the saved results?': 'Gespeicherte Ergebnisse löschen?',
+  'Only the copy on this device is deleted. The ranking stays online as long as the link works.': 'Nur die Kopie auf diesem Gerät wird gelöscht. Die Rangliste bleibt online, solange der Link funktioniert.',
+  'This link no longer works. These are the results as this device saw them last, {s}.': 'Dieser Link funktioniert nicht mehr. Das sind die Ergebnisse, wie dieses Gerät sie zuletzt gesehen hat, {s}.',
+  'This link no longer works. These are the results you saved, {s}.': 'Dieser Link funktioniert nicht mehr. Das sind die Ergebnisse, die du gespeichert hast, {s}.',
+  'These are the results you saved, {s}. The live ranking has changed since.': 'Das sind die Ergebnisse, die du gespeichert hast, {s}. Die Live-Rangliste hat sich seitdem geändert.',
+  'Back to the live ranking': 'Zurück zur Live-Rangliste',
+  'Results saved on this device.': 'Ergebnisse auf diesem Gerät gespeichert.',
+  'Saved what this device saw last. The service could not be reached.': 'Gespeichert wurde, was dieses Gerät zuletzt gesehen hat. Der Dienst war nicht erreichbar.',
+  'The saved results are deleted from this device. This cannot be undone.': 'Die gespeicherten Ergebnisse werden von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.',
+  'The results you saved stay on this device.': 'Die gespeicherten Ergebnisse bleiben auf diesem Gerät.',
+  'The saved results are deleted from this device.': 'Die gespeicherten Ergebnisse werden von diesem Gerät gelöscht.',
+});

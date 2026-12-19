@@ -159,12 +159,12 @@ const Stats = (() => {
     const acc = {};
     for (const s of sessions) {
       const lay = Rounds.spotsOf(s);
-      if (!lay) continue;
-      const g = sessionGroup(s);
-      const a = acc[s.spots] = acc[s.spots] || { lay, n: 0, rows: lay.labels.map(label => ({ label, s: [], x: [], y: [] })) };
+      if (!lay || !lay.base) continue;
+      const g = sessionGroup(s), tri = Rounds.SPOTS[lay.base];
+      const a = acc[lay.base] = acc[lay.base] || { lay: tri, n: 0, rows: tri.labels.map(label => ({ label, s: [], x: [], y: [] })) };
       for (const arrow of flat(s)) {
-        if (arrow.spot == null || !a.rows[arrow.spot]) continue;
-        const row = a.rows[arrow.spot];
+        if (arrow.spot == null) continue;
+        const row = a.rows[arrow.spot % 3];           // on two triple faces spots 3 to 5 are top, middle, bottom of the second face
         row.s.push(arrow.s); a.n++;
         if (g && g.n >= 12 && arrow.px != null) { row.x.push(arrow.px - g.mx); row.y.push(arrow.py - g.my); }
       }
@@ -178,6 +178,81 @@ const Stats = (() => {
     }) };
   }
 
+  // ---------------------------------------------------------------- ends on two faces
+
+  /** The arrows of one end with their number in shooting order (from 0) and the face they were shot on (0 or 1).
+      Where spots tell the arrows apart the spot gives the number, otherwise the order of entry. */
+  function numbered(s, e) {
+    const lay = Rounds.spotsOf(s);
+    if (!lay) return e.map((a, no) => ({ a, no, face: 0 }));
+    const seen = {}, perFace = lay.at.length / lay.faces;
+    return e.map(a => { const sp = a.spot || 0; seen[sp] = seen[sp] || 0; return { a, no: sp * lay.per + seen[sp]++, face: Math.floor(sp / perFace) }; }).sort((p, q) => p.no - q.no);
+  }
+
+  /** A round shot in longer ends on two faces (six arrows on two triple faces), cut back into the ends of its format,
+      so that it compares end by end with rounds shot the usual way. Every other session comes back as it is. */
+  function standard(s) {
+    const r = Rounds.ROUNDS[s.roundId], lay = Rounds.spotsOf(s);
+    if (!r || r.stages || !r.perEnd || !s.perEnd || s.perEnd === r.perEnd || s.perEnd % r.perEnd || !lay || lay.faces < 2) return s;
+    const ends = [];
+    for (const e of s.ends) {
+      const list = numbered(s, e);
+      for (let j = 0; j < s.perEnd / r.perEnd; j++) {
+        const part = list.filter(x => Math.floor(x.no / r.perEnd) === j).map(x => { const a = { ...x.a }; if (lay.base) a.spot %= 3; else delete a.spot; return a; });
+        if (part.length) ends.push(part);
+      }
+    }
+    return { ...s, perEnd: r.perEnd, faces: 1, shotAs: s.perEnd, ends };
+  }
+
+  /** Arrow by arrow over sessions shot on two faces: how arrow 1 … n of the end scores, and where it lands relative to the
+      session's own centre. Sessions of the layout shot most are taken. Returns
+      { perEnd, per, layout, sessions, n, rows: [{ no, face, label, n, avg, tens, plotted, dx, dy, sigma }], faces: [the same per face] } or null. */
+  function arrowProfile(sessions) {
+    const kinds = {};
+    for (const s of sessions) {
+      const lay = Rounds.spotsOf(s);
+      if (!lay || lay.faces < 2) continue;
+      const k = kinds[`${lay.key}:${s.perEnd}`] = kinds[`${lay.key}:${s.perEnd}`] || { lay, perEnd: s.perEnd, list: [], n: 0 };
+      k.list.push(s); k.n += flat(s).length;
+    }
+    const top = Object.values(kinds).sort((p, q) => q.n - p.n)[0];
+    if (!top || top.n < top.perEnd * 2) return null;
+    const cell = () => ({ s: [], x: [], y: [] });
+    const rows = Array.from({ length: top.perEnd }, cell), faces = [cell(), cell()];
+    for (const s of top.list) {
+      const g = sessionGroup(s), centred = g && g.n >= 12;
+      for (const e of s.ends) for (const { a, no, face } of numbered(s, e)) {
+        if (!rows[no]) continue;
+        for (const c of [rows[no], faces[face]]) { c.s.push(a.s); if (centred && a.px != null) { c.x.push(a.px - g.mx); c.y.push(a.py - g.my); } }
+      }
+    }
+    const out = (c, extra) => {
+      const dx = mean(c.x), dy = mean(c.y), n = c.s.length;
+      return { ...extra, n, avg: mean(c.s), tens: n ? c.s.filter(v => v >= 10).length / n : NaN, plotted: c.x.length, dx, dy,
+        sigma: c.x.length > 2 ? Math.sqrt((sum(c.x.map(v => (v - dx) ** 2)) + sum(c.y.map(v => (v - dy) ** 2))) / (2 * (c.x.length - 1))) : NaN };
+    };
+    const per = top.perEnd / 2;
+    return { perEnd: top.perEnd, per, layout: top.lay, sessions: top.list.length, n: top.n,
+      rows: rows.map((c, no) => out(c, { no: no + 1, face: Math.floor(no / per) + 1, label: top.lay.labels[Math.floor(no / top.lay.per)] })),
+      faces: faces.map((c, k) => out(c, { face: k + 1 })) };
+  }
+
+  // ---------------------------------------------------------------- shoot-offs
+
+  /** Every single-arrow shoot-off of a format, oldest first, and the shoot-offs that decided tied matches at that distance:
+      { arrows: [{ s, x, px, py, cm (from the centre), outcome, date, competition, id }], sessions, matches: [{ date, id, us, them, won }] }. */
+  function shootOffs(state, roundId, from) {
+    const r = Rounds.ROUNDS[roundId];
+    const sessions = state.sessions.filter(s => s.kind === 'score' && s.roundId === roundId && (!from || s.date >= from) && flat(s).length).sort(byDate);
+    const arrows = sessions.flatMap(s => s.ends.flatMap((e, i) => e.map(a => ({ ...a, cm: a.px != null ? Math.hypot(a.px, a.py) : null,
+      outcome: (s.outcomes || [])[i] || null, date: s.date, competition: !!s.competition, id: s.id }))));
+    const matches = state.sessions.filter(s => s.kind === 'score' && s.distance === r.distance && (!from || s.date >= from)).sort(byDate)
+      .map(s => ({ s, m: match(s) })).filter(x => x.m && x.m.shootOff)
+      .map(x => ({ date: x.s.date, id: x.s.id, us: x.m.shootOff.us, them: x.m.shootOff.them, won: x.m.result === 'win' ? true : x.m.result === 'loss' ? false : null }));
+    return { arrows, sessions, matches };
+  }
+
   // ---------------------------------------------------------------- matches
 
   /** Result of a match session: { us, them, result: 'win' | 'loss' | 'tie' | null, shootOff, members: [{ name, n, total, avg }] } or null. */
@@ -189,7 +264,7 @@ const Stats = (() => {
     const theirs = (t.them || []).filter(v => v != null);
     const them = theirs.length && theirs.length >= s.ends.filter(e => e.length).length ? sum(theirs) : null;
     let result = t.result || null, shootOff = null;
-    if (them != null && s.ends.length >= Rounds.endsIn(Rounds.ROUNDS[s.roundId])) {
+    if (them != null && s.ends.length >= Rounds.endsFor(s)) {
       result = us > them ? 'win' : us < them ? 'loss' : 'tie';
       const so = t.so;
       if (result === 'tie' && so && so.us != null && so.them != null) {
@@ -261,7 +336,7 @@ const Stats = (() => {
 
   /** Complete scored rounds of one round type, oldest first. With the profile option on, Vegas rounds join their WA counterpart. */
   function rounds(state, roundId, from) {
-    const list = state.sessions.filter(s => s.kind === 'score' && s.roundId === roundId && (!from || s.date >= from) && totals(s).complete);
+    const list = state.sessions.filter(s => s.kind === 'score' && s.roundId === roundId && (!from || s.date >= from) && totals(s).complete).map(standard);
     if (countsVegas(state)) {
       for (const s of state.sessions) {
         if (waRoundOf(s) === roundId && (!from || s.date >= from) && totals(s).complete) list.push(waEquivalent(s));
@@ -328,7 +403,7 @@ const Stats = (() => {
     for (const s of sessions) {
       const g = sessionGroup(s);
       if (!g || g.n < 12) continue;
-      s.ends.forEach((e, i) => {
+      standard(s).ends.forEach((e, i) => {
         const pts = e.filter(a => a.px != null && (!isTeam(s) || mine(a)));
         if (!pts.length) return;
         const slot = (acc[i] = acc[i] || { x: [], y: [] });
@@ -437,7 +512,7 @@ const Stats = (() => {
     return { arrows, minutes, tonnes: kg / 1000, shoot: state.sessions.length, strength: state.strength.length };
   }
 
-  return { flat, own, isTeam, bySpot, spotProfile, match, faceOf, staged, segments, sessionGroup, bestMrad, arrowCount, totals, group, mrad, centredScore, pooledSigma, normCdf, model, sigmaForAvg, goalChance,
+  return { flat, own, isTeam, bySpot, spotProfile, numbered, standard, arrowProfile, shootOffs, match, faceOf, staged, segments, sessionGroup, bestMrad, arrowCount, totals, group, mrad, centredScore, pooledSigma, normCdf, model, sigmaForAvg, goalChance,
     rounds, scoredLike, best, goalStatus, endProfile, driftProfile, ringDist, load, minutesOf, tonnageKg, liftVolume, holdSeconds,
     weekly, dailyArrows, acwr, streaks, lifetime, byDate, waTotal, waRoundOf, waEquivalent, countsVegas, onVegasFace };
 })();

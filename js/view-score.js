@@ -17,25 +17,38 @@ const ScoreView = (() => {
       roundId: preset.roundId || Rounds.goalRounds(p)[st0.plan.focus === 'indoor' ? 'indoor' : 'outdoor'],
       date: U.today(), mode: p.entryMode, competition: !!preset.competition,
       distance: 50, faceId: 'wa80_6', perEnd: 6, bowId: null, arrowsId: null,
-      spots: null, mates: [...(p.mates || [])], opponent: '', track: true,
+      spots: null, faces: 1, mates: [...(p.mates || [])], opponent: '', track: true,
     };
     const free = () => form.roundId === 'free';
-    const first = () => free() ? { distance: form.distance, face: form.faceId, perEnd: form.perEnd } : Rounds.stagesOf(Rounds.ROUNDS[form.roundId])[0];
-    const teamNow = () => free() ? null : Rounds.ROUNDS[form.roundId].team || null;
-    /** Triple-spot layout this round is normally shot on, or null when a triple makes no sense (not three arrows per end, several distances, teams). */
+    const roundNow = () => Rounds.ROUNDS[form.roundId];
+    /** The end as the format has it. */
+    const base = () => free() ? { distance: form.distance, face: form.faceId, perEnd: form.perEnd }
+      : roundNow().shootOff ? { distance: roundNow().distance, face: roundNow().face, perEnd: 1 } : Rounds.stagesOf(roundNow())[0];
+    const teamNow = () => free() ? null : roundNow().team || null;
+    /** Can half of each end go to a second face? Not in matches, shoot-offs or rounds at several distances; three-arrow ends double to six. */
+    const twoOk = () => { const b = base(), r = roundNow(); return !teamNow() && !r.stages && !r.shootOff && b.perEnd > 1 && (b.perEnd % 2 === 0 || (b.perEnd === 3 && !free())); };
+    const facesNow = () => (twoOk() && form.faces === 2 ? 2 : 1);
+    /** The end as it will be shot: a round of three-arrow ends on two faces is shot in ends of six. */
+    const first = () => { const b = base(); return facesNow() === 2 && b.perEnd === 3 ? { ...b, perEnd: 6 } : b; };
+    /** Triple-spot layout this round is normally shot on, or null when a triple makes no sense (not three arrows per face, several distances, teams). */
     const tripleNow = () => {
       const f = first(), team = teamNow();
-      return f.perEnd === 3 && !(team && team.size > 1) && !(Rounds.ROUNDS[form.roundId] || {}).stages ? Rounds.FACES[f.face].spots || null : null;
+      return f.perEnd === 3 * facesNow() && !(team && team.size > 1) && !(roundNow() || {}).stages ? Rounds.FACES[f.face].spots || null : null;
     };
     const format = h('div', { class: 'stack' });
     const drawFormat = () => {
-      const triple = tripleNow(), team = teamNow();
+      // two faces is a way of training: a competition starts on one face unless chosen otherwise
+      if (!picked.faces) form.faces = !preset.competition && (p.facesPref || {})[form.roundId] === 2 ? 2 : 1;
+      const triple = tripleNow(), team = teamNow(), two = facesNow() === 2;
       if (!picked.spots) form.spots = triple ? (p.spotPref || {})[first().face] || triple : null;
       if (!triple) form.spots = null;
       format.replaceChildren(...[
+        twoOk() ? UI.field('Faces per end', UI.seg([{ value: 1, label: 'One face' }, { value: 2, label: 'Two faces' }], facesNow(), v => { form.faces = v; picked.faces = true; drawFormat(); }),
+          two ? `${first().perEnd} arrows per end, ${first().perEnd / 2} on each face. The statistics compare the two faces and every arrow of the end.`
+            : 'Choose two faces when half of each end is shot on a second face, for example six arrows on two triple faces.') : null,
         triple ? UI.field('Target face', UI.seg([{ value: 'vertical', label: 'Vertical triple' }, { value: 'triangle', label: 'Triangle' }, { value: 'single', label: 'Single spot' }],
           form.spots, v => { form.spots = v; picked.spots = true; }),
-          'On a triple face every arrow is plotted on its own spot, and the statistics compare the three spots.') : null,
+          'On a triple face every arrow is plotted on its own spot, and the statistics compare the spots.') : null,
         team && team.size > 1 ? UI.field(team.size === 2 ? 'Team mate' : 'Team mates', h('div', { class: team.size > 2 ? 'grid2' : '' },
           Array.from({ length: team.size - 1 }, (_, i) => UI.input({ type: 'text', maxlength: 24, value: form.mates[i] || '', placeholder: `Archer ${i + 2}`, oninput: e => { form.mates[i] = e.target.value; } })))) : null,
         team ? UI.field('Opponent', UI.input({ type: 'text', maxlength: 40, value: form.opponent, placeholder: 'Name — optional', oninput: e => { form.opponent = e.target.value; } })) : null,
@@ -73,7 +86,7 @@ const ScoreView = (() => {
     const sh = UI.sheet({
       title: 'New scoring session',
       body: [
-        UI.field('Round', UI.select(menu, form.roundId, v => { form.roundId = v; drawCustom(); })),
+        UI.field('Round', UI.select(menu, form.roundId, v => { form.roundId = v; picked.faces = false; drawCustom(); })),
         custom,
         format,
         gear,
@@ -83,13 +96,14 @@ const ScoreView = (() => {
         UI.toggle('This is a competition', form.competition, v => form.competition = v),
       ],
       actions: [UI.btn('Start', () => {
-        const f = first(), env = envOf(), team = teamNow(), triple = tripleNow();
+        const f = first(), env = envOf(), team = teamNow(), triple = tripleNow(), faces = facesNow(), canTwo = twoOk();
         const mates = Array.from({ length: team ? team.size - 1 : 0 }, (_, i) => (form.mates[i] || '').trim() || `Archer ${i + 2}`);
         Store.update(st => {
           st.active = {
             id: U.uid(), kind: 'score', date: form.date, time: nowTime(), startedAt: Date.now(),
             roundId: form.roundId, env, distance: f.distance, faceId: f.face, perEnd: f.perEnd,
             spots: triple && form.spots !== 'single' ? form.spots : null,
+            ...(faces === 2 ? { faces: 2 } : {}), ...(roundNow().shootOff ? { outcomes: [] } : {}),
             team: team ? { members: [st.profile.name || 'Me', ...mates], opponent: form.opponent.trim(), track: form.track, them: [] } : null,
             bowId: form.bowId, arrowsId: form.arrowsId, arrowDiaMm: Gear.diaOf(Gear.arrows(st, form.arrowsId), env),
             competition: form.competition, planRef: preset.planRef || null,
@@ -97,6 +111,7 @@ const ScoreView = (() => {
             ends: [[]], cur: 0, sel: null, mode: form.mode, zoom: 'full',
           };
           if (triple) st.profile.spotPref = { ...(st.profile.spotPref || {}), [f.face]: form.spots };
+          if (canTwo && !preset.competition) st.profile.facesPref = { ...(st.profile.facesPref || {}), [form.roundId]: faces };
           if (team && team.size > 1) st.profile.mates = form.mates.map(m => (m || '').trim());
         });
         sh.close();
@@ -109,12 +124,12 @@ const ScoreView = (() => {
 
   function mutate(fn) { Store.update(st => fn(st.active)); App.render(); }
 
-  const plannedEnds = a => Rounds.endsIn(Rounds.ROUNDS[a.roundId]);
+  const plannedEnds = a => Rounds.endsFor(a);
 
-  /** On a triple face every slot of an end is one spot; in a team match every archer has `each` slots. Otherwise arrows just follow each other. */
+  /** On spots (triple faces, two faces) every spot has its slots in the end; in a team match every archer has `each` slots. Otherwise arrows just follow each other. */
   function slotInfo(a, sp) {
     const lay = Rounds.spotsOf(a), team = Rounds.teamOf(a);
-    if (lay && sp.perEnd === 3) return { n: 3, key: 'spot', per: 1, labels: lay.labels };
+    if (lay && sp.perEnd === lay.at.length * lay.per) return { n: sp.perEnd, key: 'spot', per: lay.per, labels: lay.labels, lay };
     if (team && team.size > 1 && a.team) return { n: sp.perEnd, key: 'who', per: team.each, labels: a.team.members };
     return null;
   }
@@ -140,7 +155,7 @@ const ScoreView = (() => {
   function undo() {
     mutate(x => {
       if (x.ends[x.cur].length) x.ends[x.cur].pop();
-      else if (x.cur > 0) { x.ends.splice(x.cur, 1); x.cur--; }
+      else if (x.cur > 0) { x.ends.splice(x.cur, 1); if (x.outcomes) x.outcomes.splice(x.cur, 1); x.cur--; }
     });
   }
 
@@ -170,7 +185,8 @@ const ScoreView = (() => {
     const info = slotInfo(a, sp), slot = info ? slotState(a, cur, info) : null;
     const triple = info && info.key === 'spot';
     // the spot on screen: the one the next arrow goes to, or the last one shot when the end is full
-    const spot = !triple ? null : slot.active >= 0 ? slot.active : cur.length ? cur[cur.length - 1].spot : 0;
+    const spot = !triple ? null : slot.active >= 0 ? Math.floor(slot.active / info.per) : cur.length ? cur[cur.length - 1].spot : 0;
+    const so = !!round.shootOff;
     const match = a.team && a.team.track ? { them: U.sum((a.team.them || []).filter(v => v != null)), name: a.team.opponent || 'Opponent', max: sp.perEnd * Rounds.maxValue(face) } : null;
 
     const slotEl = i => {
@@ -183,15 +199,15 @@ const ScoreView = (() => {
           : h('span', { class: 'chip big slot' + (next ? ' next' : '') }, '');
       return info ? h('div', { class: 'slot-cell' + (next ? ' next' : '') }, chip, h('small', { translate: info.key === 'who' ? 'no' : null }, info.labels[Math.floor(i / info.per)])) : chip;
     };
-    // more than six arrows per end wrap onto two or three rows
-    const cols = sp.perEnd <= 6 ? sp.perEnd : Math.ceil(sp.perEnd / Math.ceil(sp.perEnd / 6));
+    // two faces: one row of slots for each; otherwise more than six arrows per end wrap onto two or three rows
+    const cols = triple && info.lay.faces > 1 ? sp.perEnd / 2 : sp.perEnd <= 6 ? sp.perEnd : Math.ceil(sp.perEnd / Math.ceil(sp.perEnd / 6));
     const slots = h('div', { class: 'slots' + (info ? ' labelled' : ''), style: { gridTemplateColumns: `repeat(${cols}, 1fr)` } }, Array.from({ length: sp.perEnd }, (_, i) => slotEl(i)));
 
     let entry;
     if (a.mode === 'plot') {
       const arrows = a.ends.flatMap((e, ei) => Rounds.endSpec(a, ei).stage !== sp.stage ? [] : e.filter(x => !triple || x.spot === spot).map(x => ({ ...x, cur: ei === a.cur, dim: ei !== a.cur })));
       entry = Target.plotter({ face, dia: a.arrowDiaMm, zoom: a.zoom, arrows,
-        corner: triple ? Target.spotMap(a.spots, spot, slot.filled.map(x => !!x)) : null,
+        corner: triple ? Target.spotMap(info.lay, spot, info.lay.at.map((_, k) => slot.filled.slice(k * info.per, (k + 1) * info.per).every(Boolean))) : null,
         onCommit: (px, py) => addArrow({ ...Rounds.scoreAt(face, px, py, a.arrowDiaMm), px, py }) });
     } else {
       const vals = Rounds.keypadValues(face);
@@ -199,14 +215,21 @@ const ScoreView = (() => {
         h('button', { class: 'key chip ' + Rounds.ringClass(v.s), type: 'button', onclick: () => addArrow({ s: v.s, x: v.x }) }, v.label)));
     }
 
+    const cmOf = x => (x && x.px != null ? Math.hypot(x.px, x.py) : null);
+    const OUT = { win: 'Won', loss: 'Lost' };
     let running = 0, theirs = 0;
-    const board = h('table', { class: 'board' },
+    const board = so ? h('table', { class: 'board' },
+      h('thead', null, h('tr', null, h('th', null, 'No.'), h('th', null, 'Arrow'), h('th', { class: 'num' }, 'From the centre'), h('th', { class: 'num' }, 'Result'))),
+      h('tbody', null, a.ends.map((e, i) => h('tr', { class: i === a.cur ? 'cur' : '', onclick: () => mutate(x => { x.cur = i; x.sel = null; }) },
+        h('td', null, String(i + 1)), h('td', null, h('div', { class: 'chips' }, e.map(UI.chip))),
+        h('td', { class: 'num' }, cmOf(e[0]) != null ? `${U.fmt(cmOf(e[0]), 1)} cm` : ''), h('td', { class: 'num' }, OUT[(a.outcomes || [])[i]] || '')))))
+      : h('table', { class: 'board' },
       h('thead', null, h('tr', null, h('th', null, 'End'), h('th', null, 'Arrows'), h('th', { class: 'num' }, 'End'), h('th', { class: 'num' }, match ? 'Us' : 'Total'), match ? h('th', { class: 'num' }, 'Them') : null)),
       h('tbody', null, a.ends.map((e, i) => {
         const sum = U.sum(e.map(x => x.s)); running += sum;
         if (match && a.team.them[i] != null) theirs += a.team.them[i];
         return h('tr', { class: i === a.cur ? 'cur' : '', onclick: () => mutate(x => { x.cur = i; x.sel = null; }) },
-          h('td', null, String(i + 1)), h('td', null, h('div', { class: 'chips' }, e.map(UI.chip))),
+          h('td', null, String(i + 1)), h('td', { class: 'arrows' }, h('div', { class: 'chips' }, e.map(UI.chip))),
           h('td', { class: 'num' }, e.length ? String(sum) : ''), h('td', { class: 'num strong' }, e.length ? String(running) : ''),
           match ? h('td', { class: 'num' }, a.team.them[i] != null ? String(theirs) : '') : null);
       })));
@@ -214,7 +237,7 @@ const ScoreView = (() => {
     return h('div', { class: 'page scoring' },
       h('header', { class: 'page-head' },
         h('a', { class: 'icon-btn', href: '#/home', 'aria-label': 'Home — the round stays open' }, Icon('back')),
-        h('div', { class: 'grow' }, h('h1', null, round.short, a.competition && h('span', { class: 'tag gold' }, 'Competition')),
+        h('div', { class: 'grow' }, h('h1', { class: round.short.length > 12 ? 'long' : null }, round.short, a.competition && h('span', { class: 'tag gold' }, 'Competition')),
           h('p', { class: 'sub' }, `${sp.distance} m · ${face.short}` + (sp.stages > 1 ? ` · ${sp.stage + 1}/${sp.stages}` : ''))),
         typeof TimerView !== 'undefined' ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Timer for this end', onclick: () => TimerView.forSession(a) }, Icon('timer')) : null,
         h('div', { class: 'score-total' }, h('b', null, String(t.total)), allArrows ? h('span', null, ` / ${t.n * Rounds.maxValue(face)}`) : null)),
@@ -224,9 +247,10 @@ const ScoreView = (() => {
         match ? h('div', null, h('span', null, 'Us : Them'), h('b', null, `${t.total} : ${match.them}`)) : h('div', null, h('span', null, 'On pace for'), h('b', null, U.fmt(pace))),
         goal && !match ? h('div', null, h('span', null, `vs ${goal} pace`), h('b', { class: !isFinite(vsGoal) ? '' : vsGoal >= 0 ? 'up' : 'down' }, U.signed(vsGoal, 0))) : null),
       h('div', { class: 'end-head' },
-        h('h2', null, total ? `End ${a.cur + 1} of ${total}` : `End ${a.cur + 1}`),
+        h('h2', null, so ? `Shoot-off ${a.cur + 1}` : total ? `End ${a.cur + 1} of ${total}` : `End ${a.cur + 1}`),
         h('span', { class: 'muted' }, triple && slot.active >= 0 ? h('span', null, 'Spot: ', h('b', null, info.labels[spot]))
-          : cur.length ? `${U.sum(cur.map(x => x.s))} pts` : a.mode === 'plot' ? 'Tap the target to place an arrow' : 'Key in the arrow values')),
+          : cur.length ? `${U.sum(cur.map(x => x.s))} pts` + (so && cmOf(cur[0]) != null ? ` · ${U.fmt(cmOf(cur[0]), 1)} cm from the centre` : '')
+            : a.mode === 'plot' ? 'Tap the target to place an arrow' : 'Key in the arrow values')),
       slots,
       entry,
       h('div', { class: 'controls even' },
@@ -236,7 +260,9 @@ const ScoreView = (() => {
       match ? h('label', { class: 'opp-row' }, h('span', null, h('b', { translate: 'no' }, match.name), ' — points in this end'),
         UI.input({ type: 'number', inputmode: 'numeric', min: 0, max: match.max, placeholder: '–', value: a.team.them[a.cur] != null ? a.team.them[a.cur] : '',
           onchange: e => mutate(x => { const v = e.target.value; x.team.them[x.cur] = v === '' ? null : U.clamp(Math.round(+v) || 0, 0, match.max); }) })) : null,
-      h('button', { class: 'btn primary block', type: 'button', disabled: total ? !full : !cur.length, onclick: nextEnd }, lastEnd ? 'Finish round' : 'Next end'),
+      so ? UI.field('This shoot-off', UI.seg([{ value: 'win', label: 'Won' }, { value: 'loss', label: 'Lost' }, { value: null, label: 'Not recorded' }], (a.outcomes || [])[a.cur] || null,
+        v => mutate(x => { x.outcomes = x.outcomes || []; x.outcomes[x.cur] = v; })), 'Optional. The higher arrow wins; if both score the same, the one closer to the centre.') : null,
+      h('button', { class: 'btn primary block', type: 'button', disabled: total ? !full : !cur.length, onclick: nextEnd }, lastEnd ? 'Finish round' : so ? 'Next shoot-off' : 'Next end'),
       h('section', { class: 'card flush' }, board),
       h('div', { class: 'controls' },
         UI.btn(total ? 'Finish early' : 'Finish session', finish, 'ghost grow'),
@@ -297,6 +323,8 @@ const ScoreView = (() => {
         id: a.id, kind: 'score', date: a.date, time: a.time, roundId: a.roundId, env: a.env, distance: a.distance, faceId: a.faceId,
         perEnd: a.perEnd, arrowDiaMm: a.arrowDiaMm, bowId: a.bowId || null, arrowsId: a.arrowsId || null, ends: a.ends.filter(e => e.length),
         spots: a.spots || null,
+        ...(a.faces > 1 ? { faces: 2 } : {}),
+        ...(a.outcomes ? { outcomes: a.ends.map((e, i) => (e.length ? a.outcomes[i] || null : undefined)).filter(v => v !== undefined) } : {}),
         team: a.team ? { members: a.team.members, opponent: a.team.opponent, them: a.team.track ? a.team.them : [], result: form.result,
           so: form.soUs != null || form.soThem != null ? { us: form.soUs, them: form.soThem, closest: form.closest } : null } : null,
         drawWeightLbs: (Gear.bow(st, a.bowId) || {}).drawWeightLbs || Gear.drawWeight(st, a.env),
@@ -376,7 +404,7 @@ const ScoreView = (() => {
     const recent = [...st.sessions].sort(Stats.byDate).reverse().filter(x => recentKind === 'all' || (x.kind === 'score') === (recentKind === 'score')).slice(0, 8);
     const quick = id => { const r = Rounds.ROUNDS[id]; return h('button', { class: 'quick', type: 'button', onclick: () => begin({ roundId: id }) },
       h('span', { class: 'quick-icon' }, Icon(r.team ? 'users' : r.env === 'indoor' ? 'indoor' : 'outdoor')), h('b', null, r.short),
-      h('small', null, `${Rounds.arrowsIn(r)} arrows · ${Rounds.stagesOf(r).map(x => x.distance).join('/')} m`)); };
+      h('small', null, Rounds.arrowsIn(r) ? `${Rounds.arrowsIn(r)} arrows · ${Rounds.stagesOf(r).map(x => x.distance).join('/')} m` : `single arrows · ${r.distance} m`)); };
     const goals = Rounds.goalRounds(st.profile);
     // the two goal rounds, then the other formats shot most recently
     const quickIds = [goals.indoor, goals.outdoor];
@@ -403,6 +431,13 @@ const ScoreView = (() => {
 
   /** The scorecard of a round: every end with its arrows, the end sum and the running total. */
   function scoreTable(s) {
+    if ((Rounds.ROUNDS[s.roundId] || {}).shootOff) {
+      const word = { win: 'Won', loss: 'Lost' };
+      return h('table', { class: 'board' },
+        h('thead', null, h('tr', null, h('th', null, 'No.'), h('th', null, 'Arrow'), h('th', { class: 'num' }, 'From the centre'), h('th', { class: 'num' }, 'Result'))),
+        h('tbody', null, s.ends.map((e, i) => h('tr', null, h('td', null, String(i + 1)), h('td', { class: 'arrows' }, h('div', { class: 'chips' }, e.map(UI.chip))),
+          h('td', { class: 'num' }, e[0] && e[0].px != null ? `${U.fmt(Math.hypot(e[0].px, e[0].py), 1)} cm` : '–'), h('td', { class: 'num' }, word[(s.outcomes || [])[i]] || '–')))));
+    }
     const multi = Stats.staged(s), m = Stats.match(s);
     const tracked = !!(m && s.team.them && s.team.them.some(v => v != null));
     let run = 0, theirs = 0;
@@ -414,6 +449,28 @@ const ScoreView = (() => {
         return [multi && i === sp.first ? h('tr', { class: 'board-sep' }, h('td', { colspan: 4 }, `${sp.distance} m · ${Rounds.FACES[sp.faceId].short}`)) : null,
           h('tr', null, h('td', null, String(i + 1)), h('td', { class: 'arrows' }, h('div', { class: 'chips' }, e.map(UI.chip))), h('td', { class: 'num' }, String(sum)), h('td', { class: 'num strong' }, String(run)),
             tracked ? h('td', { class: 'num' }, s.team.them[i] != null ? String(theirs) : '') : null)]; })));
+  }
+
+  /** Ends shot on two faces: how arrow 1 … n of the end scores, and the two faces side by side. ap: Stats.arrowProfile(). */
+  function arrowCard(ap, sub) {
+    const total = U.sum(ap.rows.map(x => x.n)), all = U.sum(ap.rows.map(x => x.avg * x.n)) / total;
+    const [f1, f2] = ap.faces, diff = f2.avg - f1.avg;
+    const best = ap.rows.reduce((a, b) => (b.avg > a.avg ? b : a)), weak = ap.rows.reduce((a, b) => (b.avg < a.avg ? b : a));
+    const where = x => x.plotted < 6 ? '' : ' · ' + (Math.hypot(x.dx, x.dy) < 0.1 ? 'on your centre'
+      : [Math.abs(x.dy) >= 0.05 ? `${U.fmt(Math.abs(x.dy), 1)} cm ${x.dy > 0 ? 'high' : 'low'}` : null, Math.abs(x.dx) >= 0.05 ? `${U.fmt(Math.abs(x.dx), 1)} cm ${x.dx > 0 ? 'right' : 'left'}` : null].filter(Boolean).join(', '));
+    const faceRow = (f, from, to) => [`Face ${f.face}: arrows ${from}–${to}`, `avg ${U.fmt(f.avg, 2)}`, `${U.pct(f.tens)} tens` + where(f) + (isFinite(f.sigma) ? ` · σ ${U.fmt(f.sigma, 1)} cm` : '')];
+    return Charts.card('Arrow by arrow', sub,
+      [Charts.line({ series: [{ name: 'Arrow average', color: 'var(--series-1)', points: ap.rows.map(x => ({ x: x.no, y: x.avg })) }], refs: [{ y: all, label: `Overall ${U.fmt(all, 2)}` }],
+        ticks: ap.rows.map(x => ({ x: x.no, label: String(x.no), anchor: 'middle' })), tipTitle: x => `Arrow ${x}`, digits: 2, height: 160 }),
+        UI.rows([
+          faceRow(f1, 1, ap.per), faceRow(f2, ap.per + 1, ap.perEnd),
+          ['Second face against the first', `${U.signed(diff, 2)} per arrow`, `${U.signed(diff * 30, 1)} points over 30 arrows`],
+          ['Best and weakest arrow', `${best.no} and ${weak.no}`, `avg ${U.fmt(best.avg, 2)} and ${U.fmt(weak.avg, 2)}`],
+        ]),
+        h('p', { class: 'field-hint' }, ap.layout.base ? 'Arrow 1 is the first spot of the first face; the spots are numbered in shooting order.'
+          : 'The first half of each end is face 1. Within a face the arrows count in the order they were entered.')],
+      { head: ['Arrow', 'Spot', 'Arrows', 'Average', '10s', 'Horizontal cm', 'Vertical cm', 'σ cm'],
+        rows: ap.rows.map(x => [x.no, x.label, x.n, U.fmt(x.avg, 2), U.pct(x.tens), U.signed(x.dx, 2), U.signed(x.dy, 2), U.fmt(x.sigma, 2)]) });
   }
 
   function detail(id) {
@@ -438,7 +495,8 @@ const ScoreView = (() => {
       ['Draw weight pulled', `${U.fmt(Stats.tonnageKg(s, st))} kg`],
       ['Reward', `+${xp} XP`],
       s.planRef ? ['Plan', 'Counted for the training plan'] : null,
-      s.comp && Share.compOf(s.comp) ? ['Ranking', h('a', { class: 'link', href: '#/comp/' + s.comp, translate: 'no' }, Share.compOf(s.comp).name)] : null,
+      s.comp && Share.compOf(s.comp) ? ['Ranking', h('a', { class: 'link', href: '#/comp/' + s.comp, translate: 'no' }, Share.compOf(s.comp).name),
+        (w => (w ? h('span', null, `Place ${w.place} of ${w.of}`, w.division ? h('span', { translate: 'no' }, ` · ${w.division}`) : null) : null))(Share.compPlace(Share.compOf(s.comp)))] : null,
     ]);
     const notes = s.notes ? h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, 'Notes')), h('p', { class: 'notes' }, s.notes)) : null;
 
@@ -457,9 +515,12 @@ const ScoreView = (() => {
 
     const m = Stats.match(s), isTeam = Stats.isTeam(s), me = m && isTeam ? m.members[0] : null;
     const lay = Rounds.spotsOf(s), spotRows = Stats.bySpot(s);
-    const spotCard = !spotRows ? null : Charts.card('Spot by spot', `${lay.name} · every arrow on its own spot`,
-      [h('div', { class: 'spots-view ' + s.spots },
-        Target.zoomable(Target.renderSpots(face, s.spots, Stats.flat(s), { dia: s.arrowDiaMm, groups: spotRows.map(x => x.group) }), { cls: 'spots-pic', compact: true }),
+    const ap = Stats.arrowProfile([s]);
+    const so = r.shootOff ? Stats.shootOffs({ sessions: [s] }, s.roundId) : null;
+    const soCm = so ? so.arrows.map(x => x.cm).filter(v => v != null) : [], soWon = so ? so.arrows.filter(x => x.outcome === 'win').length : 0, soLost = so ? so.arrows.filter(x => x.outcome === 'loss').length : 0;
+    const spotCard = !spotRows ? null : Charts.card(lay.base ? 'Spot by spot' : 'Face by face', lay.per > 1 ? `${lay.name} · ${lay.per} arrows on each per end` : `${lay.name} · every arrow on its own spot`,
+      [h('div', { class: 'spots-view ' + lay.key },
+        Target.zoomable(Target.renderSpots(face, lay, Stats.flat(s), { dia: s.arrowDiaMm, groups: spotRows.map(x => x.group) }), { cls: 'spots-pic', compact: true }),
         h('div', { class: 'spots-stats' }, spotRows.map(x => h('div', { class: 'spot-stat' },
           h('b', null, x.label),
           h('span', null, `avg ${U.fmt(x.avg, 2)} · ${x.tens} × 10` + (hasX ? ` · ${x.xs} X` : '')),
@@ -507,8 +568,10 @@ const ScoreView = (() => {
         UI.tile('Arrow average', U.fmt(t.avg, 2)),
         UI.tile(hasX ? '10s (incl. X)' : '10s', String(t.tens), U.pct(t.tens / t.n)),
         hasX ? UI.tile(face.xValue ? `X (${face.xValue} points)` : 'X', String(t.xs), U.pct(t.xs / t.n)) : UI.tile('9s', String(t.nines), U.pct(t.nines / t.n)),
-        multi ? null : UI.tile('Best / worst end', `${U.fmt(t.bestEnd)} / ${U.fmt(t.worstEnd)}`, `spread σ ${U.fmt(t.endSd, 1)}`),
-        multi ? null : UI.tile('First / second half', `${t.firstHalf} / ${t.secondHalf}`, U.signed(t.secondHalf - t.firstHalf) + ' in the second half'),
+        multi || so ? null : UI.tile('Best / worst end', `${U.fmt(t.bestEnd)} / ${U.fmt(t.worstEnd)}`, `spread σ ${U.fmt(t.endSd, 1)}`),
+        multi || so ? null : UI.tile('First / second half', `${t.firstHalf} / ${t.secondHalf}`, U.signed(t.secondHalf - t.firstHalf) + ' in the second half'),
+        so && soCm.length ? UI.tile('From the centre', `${U.fmt(U.mean(soCm), 1)} cm`, `closest ${U.fmt(Math.min(...soCm), 1)} cm`) : null,
+        so && soWon + soLost ? UI.tile('Shoot-offs won', `${soWon} of ${soWon + soLost}`, U.pct(soWon / (soWon + soLost))) : null,
         ...(multi ? segs.map(seg => UI.tile(`${seg.distance} m`, String(U.sum(seg.arrows.map(a => a.s))), `${seg.arrows.length} arrows · avg ${U.fmt(U.mean(seg.arrows.map(a => a.s)), 2)}`)) : []),
         me ? UI.tile('My arrows', U.fmt(me.avg, 2), `${me.n} arrows · ${me.total} points`) : null,
         Stats.onVegasFace(s) ? UI.tile('WA score', String(Stats.waTotal(s)),
@@ -517,6 +580,7 @@ const ScoreView = (() => {
       matchCard,
       groupCards,
       spotCard,
+      ap ? arrowCard(ap, `${ap.perEnd} arrows per end on two faces · ${ap.n} arrows`) : null,
       ends.length > 1 ? Charts.card(multi ? 'Arrow average by end' : 'End scores', multi ? 'Points per arrow in each end' : `Out of ${endTop} per end`,
         Charts.line({ series: [{ name: multi ? 'Arrow average' : 'End score', color: 'var(--series-1)', points: ends }], refs: [{ y: endAvg, label: `Average ${U.fmt(endAvg, multi ? 2 : 1)}` }],
           ticks: Charts.spreadTicks(ends.length, i => String(i + 1), 6).map(k => ({ ...k, x: k.x + 1 })), tipTitle: x => `End ${x}`, yMax: endTop, digits: multi ? 2 : null, height: 160 }),
@@ -530,5 +594,5 @@ const ScoreView = (() => {
       h('section', { class: 'card' }, info), notes, del);
   }
 
-  return { view, detail, begin, logPractice, sessionRow, scoreTable, WIND };
+  return { view, detail, begin, logPractice, sessionRow, scoreTable, arrowCard, WIND };
 })();

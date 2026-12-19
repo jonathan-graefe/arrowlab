@@ -228,7 +228,7 @@ const TimerView = (() => {
     const sp = Rounds.endSpec(a, a.cur), r = Rounds.ROUNDS[a.roundId] || {};
     const sec = endSeconds(r, sp.perEnd);
     const chosen = cfg().scoring && find(cfg().scoring);
-    const prog = chosen || { id: 'round', name: `${sp.perEnd} arrows · ${sec} s`, note: 'Time for one end of this round', prep: 10, steps: [step('Shoot', sec, sec > 60 ? 30 : Math.round(sec / 4))], repeat: 0, between: 'tap' };
+    const prog = chosen || { id: 'round', name: `${sp.perEnd === 1 ? '1 arrow' : `${sp.perEnd} arrows`} · ${sec} s`, note: 'Time for one end of this round', prep: 10, steps: [step('Shoot', sec, sec > 60 ? 30 : Math.round(sec / 4))], repeat: 0, between: 'tap' };
     run(prog, { rep: a.cur + 1, pick: true, remember: true });
   }
 

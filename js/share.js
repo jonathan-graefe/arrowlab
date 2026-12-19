@@ -361,6 +361,25 @@ const Share = (() => {
     });
     return true;
   }
+  // ---- results kept on this device: a copy of the board that no longer depends on the link
+  /** The board as it stands, as a copy of its own. */
+  const copyOf = (c, auto) => ({ at: Date.now(), t: c.t || 0, closed: !!c.closed, slot: c.slot || null, rows: JSON.parse(JSON.stringify(c.rows || {})), ...(auto ? { auto: true } : {}) });
+  /** The link has stopped working: what this device last saw of the board stays, unless a copy was saved before. */
+  const lost = x => { x.gone = true; if (!x.kept && Object.keys(x.rows || {}).length) x.kept = copyOf(x, true); };
+  /** The saved results of a competition, or null: { at, t (how current the board was), closed, slot (my line), rows, auto }. */
+  const compSaved = c => (c && c.kept) || (c && c.gone && Object.keys(c.rows || {}).length ? copyOf(c, true) : null);
+  /** Has the ranking moved on since it was saved? */
+  const compSavedOld = c => !!(c && c.kept && !c.gone && JSON.stringify(c.kept.rows) !== JSON.stringify(c.rows || {}));
+  /** Saves the ranking with every archer's ends on this device. Fetches the whole board first where the service can be reached;
+      returns false when it could not and the copy is what this device saw last. */
+  async function compKeep(id) {
+    let current = false;
+    if (ready() && compOf(id) && !compOf(id).gone) { try { await compRefresh(id, true); current = true; } catch (e) { /* the copy is taken from what is here */ } }
+    put(s => { const x = s.comps.find(y => y.id === id); if (x) x.kept = copyOf(x); });
+    return current;
+  }
+  const compUnkeep = id => put(s => { const x = s.comps.find(y => y.id === id); if (x) delete x.kept; });
+
   const looked = {};              // competition id -> the service's time when this device last asked (not stored)
   /** When the board was last confirmed to be current. */
   const checked = id => looked[id] || (compOf(id) || {}).t || 0;
@@ -374,7 +393,7 @@ const Share = (() => {
       looked[id] = room.now;
       return room.same ? false : compApply(id, room, !since);
     }
-    catch (e) { if (e.code === 'gone' && !c.gone) { put(s => { const x = s.comps.find(y => y.id === id); if (x) x.gone = true; }); return true; } throw e; }
+    catch (e) { if (e.code === 'gone' && !c.gone) { put(s => { const x = s.comps.find(y => y.id === id); if (x) lost(x); }); return true; } throw e; }
   }
   /** Adds a competition someone sent a link to (or adds the right to join to one already known). */
   async function compOpen(ref) {
@@ -396,7 +415,7 @@ const Share = (() => {
     const s = live || [...st.sessions].reverse().find(x => x.comp === c.id);
     const base = { v: 1, name: c.who.name, club: c.who.club || '', division: c.who.division || '' };
     if (!s) return { ...base, n: 0, total: 0, a: 0, b: 0, ends: [], rows: [], done: false };
-    const ends = s.ends.filter(e => e.length), t = Stats.totals({ ...s, ends }), inner = !!Stats.faceOf(s).compoundInner;
+    const ends = Stats.standard(s).ends.filter(e => e.length), t = Stats.totals({ ...s, ends }), inner = !!Stats.faceOf(s).compoundInner;
     return { ...base, n: t.n, total: t.total, a: t.tens, b: inner ? t.nines : t.xs,
       ends: ends.map(e => U.sum(e.map(x => x.s))), rows: ends.map(e => [...e].sort((x, y) => (y.s - x.s) || ((y.x ? 1 : 0) - (x.x ? 1 : 0))).map(Rounds.label).join(' ')), done: !live };
   }
@@ -419,7 +438,7 @@ const Share = (() => {
         await writeSlot(c, c.slot, c.token, entry);
         put(s => { const x = s.comps.find(y => y.id === c.id); if (x) { x.pushed = sig; x.rows = { ...x.rows, [x.slot]: { ...entry, t: Date.now() } }; } });
       } catch (e) {
-        if (e.code === 'closed' || e.code === 'gone') put(s => { const x = s.comps.find(y => y.id === c.id); if (x) x[e.code] = true; });
+        if (e.code === 'closed' || e.code === 'gone') put(s => { const x = s.comps.find(y => y.id === c.id); if (x) { if (e.code === 'gone') lost(x); else x.closed = true; } });
         else sent = false;
       }
     }
@@ -446,7 +465,8 @@ const Share = (() => {
   async function compDelete(id) {
     const c = compOf(id);
     try { await call('DELETE', `/r/${c.id}`, { admin: c.admin }); } catch (e) { if (e.code !== 'gone') throw e; }
-    forgetComp(id);
+    if (c.kept) put(s => { const x = s.comps.find(y => y.id === id); if (x) x.gone = true; });      // results saved before stay on this device
+    else forgetComp(id);
   }
   /** Makes a saved round my entry in a competition. */
   const compUse = (id, sessionId) => Store.own(s => { s.sessions.forEach(x => { if (x.comp === id) delete x.comp; }); const x = s.sessions.find(y => y.id === sessionId); if (x) x.comp = id; });
@@ -469,6 +489,20 @@ const Share = (() => {
       r.place = r.n > 0 ? place : null;
     });
     return rows;
+  }
+
+  /** Where my line stands in a competition, in my own class when there are several: { place, of, division } or null.
+      Read from the ranking as long as the link works, afterwards from the results saved here. */
+  function compPlace(c) {
+    const saved = compSaved(c);
+    let B = c.gone && saved ? { rows: saved.rows, slot: saved.slot } : c;
+    // while the link works my own line is taken from this device: the last arrows may not have been sent yet
+    if (!c.gone && c.joined && c.who && (c.rows || {})[c.slot]) B = { slot: c.slot, rows: { ...c.rows, [c.slot]: { ...c.rows[c.slot], ...compEntry(c, Store.ownState) } } };
+    const mine = B.slot && (B.rows || {})[B.slot];
+    if (!mine || !mine.n) return null;
+    const several = classes(B).length > 1 && classKey(mine.division);
+    const rows = ranking(B, several ? classKey(mine.division) : ''), own = rows.find(r => r.own);
+    return own && own.place ? { place: own.place, of: rows.filter(r => r.n > 0).length, division: several ? String(mine.division).trim() : '' } : null;
   }
 
   // ---------------------------------------------------------------- keeping things in step
@@ -522,7 +556,7 @@ const Share = (() => {
     available, configured, ready, message, link, parse, seal, open, status, SCOPE,
     coachCreate, coachScope, coachPush, coachStop, coachOpen, coachData, athleteForget, withdrawAll,
     clubOf, clubCreate, clubPeek, clubJoin, clubRefresh, clubSave, clubSeen, clubNews, clubLeave, clubDelete, clubKick, clubDates, clubPosts, forgetClub,
-    compOf, compCreate, compOpen, compRefresh, checked, compEntry, compJoin, compPush, compClose, compKick, compLeave, compDelete, compUse, forgetComp, classes, ranking,
+    compOf, compCreate, compOpen, compRefresh, checked, compEntry, compJoin, compPush, compClose, compKick, compLeave, compDelete, compUse, forgetComp, compKeep, compUnkeep, compSaved, compSavedOld, compPlace, classes, ranking,
     sync, schedule, follow, unfollow, following, start,
     set transport(fn) { transport = fn; },
   };

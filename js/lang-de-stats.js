@@ -144,3 +144,45 @@ I18n.register('de', {
   'Occasion': 'Anlass', 'Training rounds': 'Trainingsrunden', 'Complete rounds only': 'Nur vollständige Runden', 'Only rounds with a group picture': 'Nur Runden mit Trefferbild',
   'Only entries with notes': 'Nur Einträge mit Notizen', 'Reset': 'Zurücksetzen', 'Done|sheet': 'Fertig', 'Nothing of this kind yet.': 'Noch nichts dieser Art.',
 });
+
+/* Ends on two faces, and shoot-offs noted on their own */
+I18n.register('de', {
+  'Faces per end': 'Auflagen pro Passe', 'One face': 'Eine Auflage', 'Two faces': 'Zwei Auflagen',
+  '{n} arrows per end, {n} on each face. The statistics compare the two faces and every arrow of the end.':
+    '{n} Pfeile pro Passe, {n} auf jede Auflage. Die Statistik vergleicht die beiden Auflagen und jeden Pfeil der Passe.',
+  'Choose two faces when half of each end is shot on a second face, for example six arrows on two triple faces.':
+    'Wähle zwei Auflagen, wenn die Hälfte jeder Passe auf eine zweite Auflage geschossen wird, zum Beispiel sechs Pfeile auf zwei Dreifachauflagen.',
+  'Two vertical triples': 'Zweimal Dreifach vertikal', 'Two triangles': 'Zwei Dreiecke', 'Face {n}': 'Auflage {n}',
+  'Face by face': 'Auflage für Auflage', '{n} arrows on each per end': 'je {n} Pfeile pro Passe',
+  'Arrow by arrow': 'Pfeil für Pfeil', '{n} arrows per end on two faces': '{n} Pfeile pro Passe auf zwei Auflagen',
+  'Face {n}: arrows {n}–{n}': 'Auflage {n}: Pfeile {n}–{n}', '{n}% tens': '{n} % Zehner',
+  'Second face against the first': 'Zweite Auflage gegenüber der ersten', '{n} per arrow': '{n} pro Pfeil',
+  '{n} points over 30 arrows': '{n} Ringe auf 30 Pfeile', 'Best and weakest arrow': 'Bester und schwächster Pfeil',
+  '{n} and {n}': '{n} und {n}', 'avg {n} and {n}': 'Ø {n} und {n}', 'Overall {n}': 'Gesamt {n}', 'Arrow {n}': 'Pfeil {n}',
+  'Arrow 1 is the first spot of the first face; the spots are numbered in shooting order.':
+    'Pfeil 1 ist der erste Spot der ersten Auflage; die Spots sind in Schussreihenfolge nummeriert.',
+  'The first half of each end is face 1. Within a face the arrows count in the order they were entered.':
+    'Die erste Hälfte jeder Passe ist Auflage 1. Innerhalb einer Auflage zählen die Pfeile in der Reihenfolge der Eingabe.',
+  '1 session on two faces at {n} m': '1 Einheit auf zwei Auflagen auf {n} m', '{n} sessions on two faces at {n} m': '{n} Einheiten auf zwei Auflagen auf {n} m',
+  'Arrow': 'Pfeil', 'Vertical cm': 'Vertikal cm',
+
+  'Shoot-off {n} m': 'Stechen {n} m', 'single arrows': 'einzelne Pfeile', 'Shoot-off {n}': 'Stechen {n}', 'Next shoot-off': 'Nächstes Stechen',
+  'No.': 'Nr.', 'From the centre': 'Abstand zur Mitte', 'From the centre (cm)': 'Abstand zur Mitte (cm)', '{n} cm from the centre': '{n} cm von der Mitte',
+  'This shoot-off': 'Dieses Stechen',
+  'Optional. The higher arrow wins; if both score the same, the one closer to the centre.': 'Freiwillig. Der höhere Pfeil gewinnt; bei gleichem Wert der, der näher an der Mitte steckt.',
+  'closest {n} cm': 'nächster {n} cm', 'Shoot-offs won': 'Gewonnene Stechen', 'Shoot-offs': 'Stechen',
+  'No shoot-offs in this period': 'Keine Stechen in diesem Zeitraum',
+  'Every shoot-off arrow is kept with its value, how far it was from the centre and, if you like, whether it won.':
+    'Jeder Stechpfeil wird mit seinem Wert gespeichert, mit dem Abstand zur Mitte und, wenn du magst, ob er gewonnen hat.',
+  'Note shoot-offs': 'Stechen notieren', '{n} vs your other arrows at {n} m': '{n} ggü. deinen anderen Pfeilen auf {n} m',
+  'otherwise {n}%': 'sonst {n} %', 'otherwise {n} cm': 'sonst {n} cm', '9 or better': '9 oder besser', '{n} plotted': '{n} gesetzt',
+  'Closest arrow': 'Nächster Pfeil', 'half of them within {n} cm': 'die Hälfte innerhalb von {n} cm',
+  'In competition': 'Im Wettkampf', 'training {n}': 'Training {n}',
+  'Where shoot-off arrows land': 'Wo Stechpfeile landen', '{n} plotted arrows': '{n} gesetzte Pfeile', 'Centre of all arrows': 'Zentrum aller Pfeile',
+  'Session by session': 'Einheit für Einheit', 'Average shoot-off arrow': 'Durchschnittlicher Stechpfeil', 'Other arrows {n}': 'Andere Pfeile {n}',
+  'What an arrow was worth': 'Was ein Pfeil wert war', 'Shoot-offs with a result, by the value of your arrow': 'Stechen mit Ergebnis, nach dem Wert deines Pfeils',
+  'won {n} of {n}': '{n} von {n} gewonnen', 'Shoot-offs in matches': 'Stechen in Matches',
+  'Tied matches at {n} m that went to a shoot-off': 'Unentschiedene Matches auf {n} m, die ins Stechen gingen',
+  'Place {n} of {n}': 'Platz {n} von {n}',
+  'Spread': 'Streuung',
+});

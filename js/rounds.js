@@ -65,6 +65,12 @@ const Rounds = (() => {
     mixed50: { id: 'mixed50', name: 'Mixed team match · 50 m · 16 arrows', short: 'Mixed 50 m', env: 'outdoor', distance: 50, face: 'wa80_6',
       ends: 4, perEnd: 4, max: 160, endSec: 80, team: { size: 2, each: 2 } },
 
+    // shootOff: single arrows, each one decided on its own (higher value, then closer to the centre). `like`: the round its arrows are compared with.
+    so18: { id: 'so18', name: 'Shoot-off · 18 m · single arrows', short: 'Shoot-off 18 m', env: 'indoor', distance: 18, face: 'wa40_c',
+      ends: 0, perEnd: 1, max: 0, shootOff: true, like: 'wa18_60' },
+    so50: { id: 'so50', name: 'Shoot-off · 50 m · single arrows', short: 'Shoot-off 50 m', env: 'outdoor', distance: 50, face: 'wa80_6',
+      ends: 0, perEnd: 1, max: 0, shootOff: true, like: 'wa720_50' },
+
     free: { id: 'free', name: 'Free practice — own distance and face', short: 'Practice', env: 'outdoor', distance: 50, face: 'wa80_6',
       ends: 0, perEnd: 6, max: 0 },
   };
@@ -74,6 +80,7 @@ const Rounds = (() => {
     { group: 'Indoor', ids: ['wa18_60', 'half18', 'vegas300', 'vegas18_60', 'vegas900', 'wa25_60', 'lanc60'] },
     { group: 'Outdoor', ids: ['wa720_50', 'half720', 'wa1440_m', 'wa1440_w'] },
     { group: 'Matches and teams', ids: ['match18', 'team18', 'mixed18', 'match50', 'team50', 'mixed50'] },
+    { group: 'Shoot-off', ids: ['so18', 'so50'] },
     { group: 'Practice', ids: ['free'] },
   ];
 
@@ -102,8 +109,39 @@ const Rounds = (() => {
     return { stage: 0, stages: 1, first: 0, distance: s.distance, faceId: s.faceId, perEnd: s.perEnd };
   }
 
-  /** Triple-spot layout a session was shot on, or null for a single face. Needs three arrows per end: one per spot. */
-  const spotsOf = s => (s.spots && s.perEnd === 3 && SPOTS[s.spots]) || null;
+  /** Target faces an end is spread over: 1, or 2 when half of each end is shot on a second face. */
+  const facesOf = s => (s.faces > 1 ? 2 : 1);
+  const twice = (at, dx) => [...at.map(([x, y]) => [x - dx, y]), ...at.map(([x, y]) => [x + dx, y])];
+  const LAYOUTS = {
+    vertical: { ...SPOTS.vertical, key: 'vertical', base: 'vertical', faces: 1, per: 1 },
+    triangle: { ...SPOTS.triangle, key: 'triangle', base: 'triangle', faces: 1, per: 1 },
+    vertical2: { key: 'vertical2', base: 'vertical', faces: 2, per: 1, name: 'Two vertical triples', at: twice(SPOTS.vertical.at, 1.25),
+      labels: [1, 2].flatMap(k => SPOTS.vertical.labels.map(l => `${k} · ${l}`)) },
+    triangle2: { key: 'triangle2', base: 'triangle', faces: 2, per: 1, name: 'Two triangles', at: twice(SPOTS.triangle.at, 2.6),
+      labels: [1, 2].flatMap(k => SPOTS.triangle.labels.map(l => `${k} · ${l}`)) },
+  };
+  /**
+   * Where the arrows of an end go when they are told apart: the spots in shooting order (`at`, in units of one spot's outer radius),
+   * their `labels`, and `per` = arrows on each spot per end. Every arrow carries the number of its spot.
+   *   one triple face:   3 arrows, one per spot
+   *   two triple faces:  6 arrows, one per spot, the first three on face 1
+   *   two single faces:  half of the end on each
+   * null: one face, the arrows of an end are not told apart.
+   */
+  function spotsOf(s) {
+    const faces = facesOf(s), triple = s.spots && SPOTS[s.spots];
+    if (triple) return s.perEnd === 3 * faces ? LAYOUTS[s.spots + (faces > 1 ? '2' : '')] : null;
+    if (faces > 1 && s.perEnd > 1 && s.perEnd % 2 === 0) {
+      return { key: 'faces2', base: null, faces: 2, per: s.perEnd / 2, name: 'Two faces', at: [[-1.15, 0], [1.15, 0]], labels: ['Face 1', 'Face 2'] };
+    }
+    return null;
+  }
+  /** Ends a session's round has when it is shot with the session's arrows per end (60 arrows in ends of six: 10 ends). 0: open-ended. */
+  function endsFor(s) {
+    const r = ROUNDS[s.roundId];
+    if (!r) return 0;
+    return !r.stages && r.ends && s.perEnd && s.perEnd !== r.perEnd ? Math.ceil(r.ends * r.perEnd / s.perEnd) : endsIn(r);
+  }
   /** Match format of a session's round ({ size, each }), or null. */
   const teamOf = s => (ROUNDS[s.roundId] && ROUNDS[s.roundId].team) || null;
 
@@ -154,6 +192,6 @@ const Rounds = (() => {
   const ringClass = sc => sc >= 9 ? 'r-gold' : sc >= 7 ? 'r-red' : sc >= 5 ? 'r-blue' : sc >= 3 ? 'r-black' : sc >= 1 ? 'r-white' : 'r-miss';
   const RING_FILL = k => k >= 9 ? '#ffe04a' : k >= 7 ? '#ed3b3b' : k >= 5 ? '#41b6e6' : k >= 3 ? '#1d1d1d' : '#ffffff';
 
-  return { FACES, SPOTS, ROUNDS, MENU, spotsOf, teamOf, ringWidth, outerRadius, maxValue, stagesOf, arrowsIn, endsIn, endSpec, goalRounds, goalFor,
+  return { FACES, SPOTS, ROUNDS, MENU, spotsOf, facesOf, endsFor, teamOf, ringWidth, outerRadius, maxValue, stagesOf, arrowsIn, endsIn, endSpec, goalRounds, goalFor,
     zones, scoreAt, keypadValues, label, ringClass, RING_FILL };
 })();

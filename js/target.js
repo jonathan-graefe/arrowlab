@@ -94,19 +94,22 @@ const Target = (() => {
     return { x0: Math.min(...xs) - margin, x1: Math.max(...xs) + margin, y0: Math.min(...ys) - margin, y1: Math.max(...ys) + margin };
   }
 
-  /** Small picture of a triple face that shows which spot is being plotted. active: spot index, filled: spots that already hold an arrow. */
-  function spotMap(layoutKey, active, filled) {
-    const lay = Rounds.SPOTS[layoutKey], b = spotBounds(lay, 1.2);
-    const svg = s('svg', { viewBox: `${b.x0} ${-b.y1} ${b.x1 - b.x0} ${b.y1 - b.y0}`, class: 'spot-map ' + layoutKey, 'aria-hidden': 'true' });
+  /** A layout as Rounds.spotsOf gives it; the name of a triple layout is taken as that triple. */
+  const layoutOf = lay => (typeof lay === 'string' ? { ...Rounds.SPOTS[lay], key: lay } : lay);
+
+  /** Small picture of the spots of an end that shows which one is being plotted. active: spot index, filled: spots that already hold their arrows. */
+  function spotMap(layout, active, filled) {
+    const lay = layoutOf(layout), b = spotBounds(lay, 1.2);
+    const svg = s('svg', { viewBox: `${b.x0} ${-b.y1} ${b.x1 - b.x0} ${b.y1 - b.y0}`, class: 'spot-map ' + lay.key, 'aria-hidden': 'true' });
     lay.at.forEach(([x, y], i) => svg.append(s('circle', { cx: x, cy: -y, r: 1, class: 'spot' + (i === active ? ' on' : filled[i] ? ' done' : '') })));
-    return h('div', { class: 'spot-map-box ' + layoutKey }, svg);
+    return h('div', { class: 'spot-map-box ' + lay.key }, svg);
   }
 
-  /** A whole triple face with every arrow on its own spot. opts: { dia, groups: [group per spot] } */
-  function renderSpots(face, layoutKey, arrows, opts = {}) {
-    const lay = Rounds.SPOTS[layoutKey], R = Rounds.outerRadius(face), V = R * 1.08, b = spotBounds(lay, 1.12);
+  /** All spots of a layout (one or two triple faces, or two single faces) with every arrow on its own spot. opts: { dia, groups: [group per spot] } */
+  function renderSpots(face, layout, arrows, opts = {}) {
+    const lay = layoutOf(layout), layoutKey = lay.key, R = Rounds.outerRadius(face), V = R * 1.08, b = spotBounds(lay, 1.12);
     const svg = s('svg', { viewBox: `${b.x0 * R} ${-b.y1 * R} ${(b.x1 - b.x0) * R} ${(b.y1 - b.y0) * R}`, class: 'target spots ' + layoutKey, role: 'img',
-      'aria-label': `${lay.name}: ${lay.labels.join(', ')}` });
+      'aria-label': lay.name });
     svg.append(s('rect', { x: b.x0 * R, y: -b.y1 * R, width: (b.x1 - b.x0) * R, height: (b.y1 - b.y0) * R, class: 'target-bg' }));
     svg.zoomLayers = [];
     lay.at.forEach(([x, y], i) => {

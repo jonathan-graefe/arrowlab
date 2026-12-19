@@ -59,7 +59,9 @@ const Rewards = (() => {
     const goals = Rounds.goalRounds(state.profile);
     const rOut = Rounds.ROUNDS[goals.outdoor], rIn = Rounds.ROUNDS[goals.indoor];
     const bestOf = id => Math.max(0, ...tot(Stats.rounds(state, id)).map(t => t.total));
-    const bestEnd = faceId => Math.max(0, ...scored.filter(s => s.faceId === faceId).map(s => Stats.totals(s).bestEnd).filter(isFinite));
+    // a perfect end is an end of the usual length: six-arrow ends on two indoor faces count as two ends of three
+    const bestEnd = (faceId, n) => Math.max(0, ...scored.filter(s => s.faceId === faceId)
+      .flatMap(s => Stats.standard(s).ends.filter(e => e.length === n).map(e => U.sum(e.map(a => a.s)))));
     let bestMrad = Infinity;
     for (const s of scored) bestMrad = Math.min(bestMrad, Stats.bestMrad(s, 30));
     // single-distance rounds only: in a WA 1440 the short distances always score higher than the long ones
@@ -69,7 +71,7 @@ const Rewards = (() => {
       rOut, rIn, bestOut: bestOf(rOut.id), bestIn: bestOf(rIn.id),
       vegas: scored.some(s => s.faceId === 'vegas40') || rIn.face === 'vegas40', bestVegas300: bestOf('vegas300'),
       bestX: Math.max(0, ...t720.map(t => t.xs)),
-      end60: bestEnd('wa80_6'), end30: bestEnd('wa40_c'),
+      end60: bestEnd('wa80_6', 6), end30: bestEnd('wa40_c', 3),
       clean: rounds720.some(s => Stats.flat(s).every(a => a.s >= 9)) ? 1 : 0,
       tens18: Math.max(0, ...t18.map(t => t.tens)),
       strongFinish: full.some(s => { const t = Stats.totals(s); return t.secondHalf - t.firstHalf >= 4; }) ? 1 : 0,
