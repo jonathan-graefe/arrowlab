@@ -92,11 +92,6 @@ const Demo = (() => {
     return { sessions, strength, events };
   }
 
-  /** Marks everything currently earned as seen, so loading or removing example data does not fire a wall of toasts. */
-  function settle() {
-    Store.update(st => { st.seenBadges = []; st.badgeDates = {}; });
-    Rewards.sync();
-  }
 
   function load() {
     const data = build(Store.state);
@@ -108,12 +103,10 @@ const Demo = (() => {
       data.sessions.filter(s => s.date >= from).forEach(s => { s.planRef = Plans.openRef(st, s.date, 'shoot'); });
       data.strength.filter(g => g.date >= from).forEach(g => { g.planRef = Plans.openRef(st, g.date, 'strength'); });
     });
-    settle();
   }
 
   function remove() {
     Store.update(st => { st.sessions = st.sessions.filter(s => !s.demo); st.strength = st.strength.filter(g => !g.demo); st.plan.events = st.plan.events.filter(e => !e.demo); });
-    settle();
   }
 
   return { load, remove };

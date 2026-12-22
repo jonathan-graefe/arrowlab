@@ -1,7 +1,7 @@
 {
   "name": "ArrowLab — archery training",
   "short_name": "ArrowLab",
-  "description": "Track and study compound archery training: scores, groups, training plans, strength and rewards.",
+  "description": "Track and study compound archery training: scores, groups, training plans and strength.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

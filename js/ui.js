@@ -137,18 +137,12 @@ const UI = (() => {
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, ms);
   }
 
-  /** Celebrates whatever Rewards.sync() found: badges, plan week, level-up. */
-  function celebrate(fresh, xpGained) {
-    if (xpGained) toast(h('span', null, h('b', null, `+${U.fmt(xpGained)} XP`), ' earned'));
-    if (fresh.levelUp) toast(h('span', null, h('b', null, `Level ${fresh.levelUp.level}`), ` — ${fresh.levelUp.title}`), 5000);
-    if (fresh.planWeek) toast(h('span', null, h('b', null, 'Plan week complete'), ` · +${Rewards.XP.planWeek} XP`), 5000);
-    fresh.badges.slice(0, 3).forEach(b => toast(h('span', null, 'Badge earned: ', h('b', null, b.name)), 5500));
-    if (fresh.badges.length > 3) toast(`…and ${fresh.badges.length - 3} more badges`, 5500);
-  }
-
   const empty = (icon, title, text, action) => h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, UI.icon(icon)), h('h3', null, title), h('p', null, text), action);
 
   const header = (title, sub, right) => h('header', { class: 'page-head' }, h('div', null, h('h1', null, title), sub && h('p', { class: 'sub' }, sub)), right);
+
+  /** The way to profile and settings, for the top right of a main screen. */
+  const profileLink = () => h('a', { class: 'icon-btn', href: '#/me', 'aria-label': 'Profile and settings' }, Icon('user'));
 
   const backHeader = (title, sub, right, backTo) => h('header', { class: 'page-head back' },
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Back', onclick: () => { if (backTo) location.hash = backTo; else history.back(); } }, Icon('back')),
@@ -158,5 +152,5 @@ const UI = (() => {
   const rows = list => h('dl', { class: 'rows' }, list.filter(Boolean).map(([k, v, note]) =>
     h('div', { class: 'row' }, h('dt', null, k), h('dd', null, v, note && h('span', { class: 'row-note' }, note)))));
 
-  return { icon, tile, tiles, chip, btn, progress, seg, rating, field, input, select, toggle, sheet, confirm, toast, celebrate, empty, header, backHeader, rows };
+  return { icon, tile, tiles, chip, btn, progress, seg, rating, field, input, select, toggle, sheet, confirm, toast, empty, header, profileLink, backHeader, rows };
 })();

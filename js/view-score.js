@@ -11,7 +11,9 @@ const ScoreView = (() => {
 
   /** Sheet for a new scoring session. preset: { roundId, planRef, competition, comp }. comp: the shared competition this round is shot for. */
   function begin(preset = {}) {
-    if (Store.state.active) { location.hash = '#/score'; UI.toast('A round is in progress — finish or discard it first.'); return; }
+    // the round of a shared competition that is already open is taken up again, not started twice
+    const again = preset.comp && openRounds().find(a => a.comp === preset.comp);
+    if (again) { resume(again.id); return; }
     const st0 = Store.state, p = st0.profile;
     const form = {
       roundId: preset.roundId || Rounds.goalRounds(p)[st0.plan.focus === 'indoor' ? 'indoor' : 'outdoor'],
@@ -99,6 +101,7 @@ const ScoreView = (() => {
         const f = first(), env = envOf(), team = teamNow(), triple = tripleNow(), faces = facesNow(), canTwo = twoOk();
         const mates = Array.from({ length: team ? team.size - 1 : 0 }, (_, i) => (form.mates[i] || '').trim() || `Archer ${i + 2}`);
         Store.update(st => {
+          if (st.active) st.paused.unshift(st.active);          // a round on screen stays open and waits in the list
           st.active = {
             id: U.uid(), kind: 'score', date: form.date, time: nowTime(), startedAt: Date.now(),
             roundId: form.roundId, env, distance: f.distance, faceId: f.face, perEnd: f.perEnd,
@@ -118,6 +121,50 @@ const ScoreView = (() => {
         if (location.hash === '#/score') App.render(); else location.hash = '#/score';
       }, 'primary block')],
     });
+  }
+
+  // ---------------------------------------------------------------- open rounds
+
+  /** Every round that is started and not finished, the one on screen first. */
+  const openRounds = (st = Store.state) => [st.active, ...(st.paused || [])].filter(Boolean);
+
+  /** Puts the round on screen aside. It stays open and waits in the list on the Score screen. */
+  function setAside() { Store.update(st => { if (st.active) { st.paused.unshift(st.active); st.active = null; } }); }
+
+  /** Brings an open round back on screen. */
+  function resume(id) {
+    Store.update(st => {
+      const i = st.paused.findIndex(a => a.id === id);
+      if (i < 0) return;
+      const [r] = st.paused.splice(i, 1);
+      if (st.active) st.paused.unshift(st.active);
+      st.active = r;
+    });
+    if (location.hash === '#/score') { App.render(); window.scrollTo(0, 0); } else location.hash = '#/score';
+  }
+
+  /** Shows the list of open rounds, with none of them on screen. */
+  function chooseOpen() { setAside(); if (location.hash === '#/score') App.render(); else location.hash = '#/score'; }
+
+  function discard(id) { Store.update(st => { if (st.active && st.active.id === id) st.active = null; st.paused = st.paused.filter(a => a.id !== id); }); }
+
+  /** The list of open rounds: tap one to go on with it. */
+  function openCard(st = Store.state) {
+    const list = openRounds(st);
+    if (!list.length) return null;
+    return h('section', { class: 'card flush open-rounds' },
+      h('div', { class: 'card-head pad' }, h('h3', null, list.length === 1 ? 'Open round' : 'Open rounds'), h('p', { class: 'sub' }, 'Started and not finished yet. Tap to go on.')),
+      list.map(a => {
+        const r = Rounds.ROUNDS[a.roundId], t = Stats.totals(a), total = plannedEnds(a);
+        return h('div', { class: 'list-row timer-row' },
+          h('button', { class: 'row-main', type: 'button', onclick: () => resume(a.id) },
+            h('span', { class: 'list-icon' }, Icon(a.competition ? 'trophy' : Rounds.teamOf(a) ? 'users' : 'target')),
+            h('span', { class: 'grow' }, h('b', null, r.short, a.competition ? h('span', { class: 'tag gold' }, 'Competition') : null),
+              h('small', null, `${U.fmtDate(a.date)} · ${total ? `End ${Math.min(a.cur + 1, total)} of ${total}` : `${t.n} arrows`}`)),
+            h('span', { class: 'list-value' }, h('b', null, String(t.total)), total ? h('small', null, `${t.n} arrows`) : null)),
+          h('button', { class: 'icon-btn flat', type: 'button', 'aria-label': 'Discard', onclick: () => UI.confirm('Discard this round?', 'All arrows entered for this round will be deleted.', 'Discard',
+            () => { discard(a.id); App.render(); }, true) }, Icon('close')));
+      }));
   }
 
   // ---------------------------------------------------------------- scoring
@@ -236,7 +283,7 @@ const ScoreView = (() => {
 
     return h('div', { class: 'page scoring' },
       h('header', { class: 'page-head' },
-        h('a', { class: 'icon-btn', href: '#/home', 'aria-label': 'Home — the round stays open' }, Icon('back')),
+        h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'All rounds — this one stays open', onclick: pause }, Icon('back')),
         h('div', { class: 'grow' }, h('h1', { class: round.short.length > 12 ? 'long' : null }, round.short, a.competition && h('span', { class: 'tag gold' }, 'Competition')),
           h('p', { class: 'sub' }, `${sp.distance} m · ${face.short}` + (sp.stages > 1 ? ` · ${sp.stage + 1}/${sp.stages}` : ''))),
         typeof TimerView !== 'undefined' ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Timer for this end', onclick: () => TimerView.forSession(a) }, Icon('timer')) : null,
@@ -264,9 +311,16 @@ const ScoreView = (() => {
         v => mutate(x => { x.outcomes = x.outcomes || []; x.outcomes[x.cur] = v; })), 'Optional. The higher arrow wins; if both score the same, the one closer to the centre.') : null,
       h('button', { class: 'btn primary block', type: 'button', disabled: total ? !full : !cur.length, onclick: nextEnd }, lastEnd ? 'Finish round' : so ? 'Next shoot-off' : 'Next end'),
       h('section', { class: 'card flush' }, board),
-      h('div', { class: 'controls' },
+      h('div', { class: 'controls wrap end-actions' },
         UI.btn(total ? 'Finish early' : 'Finish session', finish, 'ghost grow'),
-        UI.btn('Discard', () => UI.confirm('Discard this round?', 'All arrows entered for this round will be deleted.', 'Discard', () => { Store.update(s2 => { s2.active = null; }); App.render(); }, true), 'ghost danger-text')));
+        UI.btn('Pause', pause, 'ghost grow'),
+        UI.btn('Discard', () => UI.confirm('Discard this round?', 'All arrows entered for this round will be deleted.', 'Discard', () => { discard(a.id); App.render(); }, true), 'ghost danger-text grow')));
+  }
+
+  /** Leaves the round open and shows the Score screen, where another one can be started. */
+  function pause() {
+    setAside(); App.render(); window.scrollTo(0, 0);
+    UI.toast('The round stays open. Go on with it at any time under Score.');
   }
 
   // ---------------------------------------------------------------- finish
@@ -315,7 +369,7 @@ const ScoreView = (() => {
   }
 
   function save(form) {
-    const before = Rewards.xp(Store.state).total;
+    const a0 = Store.state.active, pb = Stats.best(Store.state, a0.roundId);
     let id;
     Store.update(st => {
       const a = st.active;
@@ -337,8 +391,8 @@ const ScoreView = (() => {
       st.active = null;
       id = session.id;
     });
-    const fresh = Rewards.sync();
-    UI.celebrate(fresh, Rewards.xp(Store.state).total - before);
+    const now = Stats.best(Store.state, a0.roundId);
+    if (pb && now && now.id === id && now.total > pb.total) UI.toast(h('span', null, 'New personal best: ', h('b', null, String(now.total))), 5000);
     location.hash = '#/session/' + id;
   }
 
@@ -364,7 +418,6 @@ const ScoreView = (() => {
         UI.field('Notes', h('textarea', { class: 'input', rows: 3, placeholder: 'Cue of the day, observations…', oninput: e => form.notes = e.target.value })),
       ],
       actions: [UI.btn('Save', () => {
-        const before = Rewards.xp(Store.state).total;
         Store.update(st => {
           const label = types.find(x => x.value === form.type);
           st.sessions.push({
@@ -375,7 +428,7 @@ const ScoreView = (() => {
           });
         });
         sh.close();
-        UI.celebrate(Rewards.sync(), Rewards.xp(Store.state).total - before);
+        UI.toast('Session saved.');
         App.render();
       }, 'primary block')],
     });
@@ -384,18 +437,17 @@ const ScoreView = (() => {
   // ---------------------------------------------------------------- views
 
   function sessionRow(s) {
-    const xp = Rewards.xp(Store.state).perLog[s.id] || 0;
     if (s.kind === 'score') {
       const t = Stats.totals(s), r = Rounds.ROUNDS[s.roundId];
       return h('a', { class: 'list-row', href: '#/session/' + s.id },
         h('span', { class: 'list-icon' }, Icon(s.competition ? 'trophy' : Rounds.teamOf(s) ? 'users' : 'target')),
         h('span', { class: 'grow' }, h('b', null, r.short, t.complete ? '' : ' (partial)'), h('small', null, `${U.fmtDate(s.date)} · ${t.n} arrows · avg ${U.fmt(t.avg, 2)}`)),
-        h('span', { class: 'list-value' }, h('b', null, String(t.total)), h('small', null, `+${xp} XP`)));
+        h('span', { class: 'list-value' }, h('b', null, String(t.total))));
     }
     return h('a', { class: 'list-row', href: '#/session/' + s.id },
       h('span', { class: 'list-icon' }, UI.icon((Plans.SHOOT[s.type] || {}).icon || 'bow')),
       h('span', { class: 'grow' }, h('b', null, s.title || 'Practice'), h('small', null, `${U.fmtDate(s.date)} · ${s.durationMin || '–'} min`)),
-      h('span', { class: 'list-value' }, h('b', null, String(s.arrows)), h('small', null, `arrows · +${xp} XP`)));
+      h('span', { class: 'list-value' }, h('b', null, String(s.arrows)), h('small', null, 'arrows')));
   }
 
   let recentKind = 'all';   // filter of the recent sessions: all, scored rounds, or practice without scoring
@@ -414,6 +466,8 @@ const ScoreView = (() => {
     }
     return h('div', { class: 'page' },
       UI.header(I18n.c('Score', 'page'), 'Plot arrows on the target or key in the values'),
+      openCard(st),
+      st.paused.length ? h('h2', { class: 'section-title' }, 'Start another round') : null,
       h('div', { class: 'quick-grid' }, quickIds.map(quick)),
       h('div', { class: 'controls wrap' },
         UI.btn('Other rounds & practice', () => begin({ roundId: 'free' }), 'ghost grow'),
@@ -477,8 +531,7 @@ const ScoreView = (() => {
     const st = Store.state;
     const s = st.sessions.find(x => x.id === id);
     if (!s) return h('div', { class: 'page' }, UI.backHeader('Session', null, null, '#/stats'), UI.empty('info', 'Session not found', 'It may have been deleted.'));
-    const xp = Rewards.xp(st).perLog[s.id] || 0;
-    const del = UI.btn('Delete session', () => UI.confirm('Delete this session?', 'Its arrows, scores and XP are removed. This cannot be undone.', 'Delete', () => {
+    const del = UI.btn('Delete session', () => UI.confirm('Delete this session?', 'Its arrows and scores are removed. This cannot be undone.', 'Delete', () => {
       Store.update(x => { x.sessions = x.sessions.filter(y => y.id !== id); });
       history.back();
     }, true), 'ghost danger-text block');
@@ -493,7 +546,6 @@ const ScoreView = (() => {
       arrowSet || s.arrowDiaMm ? ['Arrows', arrowSet ? arrowSet.name : '–', s.arrowDiaMm ? `Ø ${U.fmt(s.arrowDiaMm, 1)} mm` : null] : null,
       ['Load', `${U.fmt(Stats.load(s))} AU`, 'effort × minutes'],
       ['Draw weight pulled', `${U.fmt(Stats.tonnageKg(s, st))} kg`],
-      ['Reward', `+${xp} XP`],
       s.planRef ? ['Plan', 'Counted for the training plan'] : null,
       s.comp && Share.compOf(s.comp) ? ['Ranking', h('a', { class: 'link', href: '#/comp/' + s.comp, translate: 'no' }, Share.compOf(s.comp).name),
         (w => (w ? h('span', null, `Place ${w.place} of ${w.of}`, w.division ? h('span', { translate: 'no' }, ` · ${w.division}`) : null) : null))(Share.compPlace(Share.compOf(s.comp)))] : null,
@@ -594,5 +646,5 @@ const ScoreView = (() => {
       h('section', { class: 'card' }, info), notes, del);
   }
 
-  return { view, detail, begin, logPractice, sessionRow, scoreTable, arrowCard, WIND };
+  return { view, detail, begin, logPractice, sessionRow, scoreTable, arrowCard, openRounds, openCard, resume, chooseOpen, WIND };
 })();

@@ -157,6 +157,33 @@ const Plans = (() => {
     deadbug:   { name: 'Dead bug', muscles: 'Deep core', reps: 10, cue: 'Lower back stays on the floor while arm and opposite leg reach out.' },
   };
 
+  Object.assign(EX, {
+    pullapart: { area: 'cuff', name: 'Band pull-apart', muscles: 'Rear shoulder, mid traps', reps: 15, cue: 'Arms long at shoulder height, pull the band apart to the chest, pause, and return slowly.' },
+    seatedrow: { area: 'pull', name: 'Seated row (band or cable)', muscles: 'Mid back, rhomboids', load: true, cue: 'Sit tall, pull to the lower ribs and squeeze the shoulder blades together for a second.' },
+    invrow:    { area: 'pull', name: 'Inverted row', muscles: 'Upper back, biceps', reps: 10, cue: 'Under a bar or a sturdy table edge, body straight: pull the chest up and lower slowly.' },
+    scappull:  { area: 'pull', name: 'Scapular pull-up', muscles: 'Lower traps, shoulder-blade control', reps: 8, cue: 'Hang with straight arms and lift yourself only by pulling the shoulder blades down. A small movement.' },
+    hang:      { area: 'pull', name: 'Dead hang', muscles: 'Grip, shoulders', sec: 30, cue: 'Hang relaxed from a bar with active shoulders. Good for grip and for shoulders that feel compressed after shooting.' },
+    wallslide: { area: 'cuff', name: 'Wall slide', muscles: 'Serratus, lower traps, mobility', reps: 10, cue: 'Back and forearms on the wall, slide the arms up without the ribs flaring.' },
+    sidelying: { area: 'cuff', name: 'Side-lying external rotation', muscles: 'Rotator cuff', side: true, reps: 12, cue: 'Very light dumbbell, elbow on a folded towel at your side, rotate up slowly and lower more slowly.' },
+    scaption:  { area: 'cuff', name: 'Scaption raise', muscles: 'Shoulder stability', reps: 12, cue: 'Light weights, thumbs up, raise the arms in a slight V to shoulder height and no higher.' },
+    birddog:   { area: 'core', name: 'Bird dog', muscles: 'Back extensors, trunk control', side: true, reps: 8, cue: 'On hands and knees, reach one arm and the opposite leg long. The hips stay level.' },
+    hollow:    { area: 'core', name: 'Hollow hold', muscles: 'Front core', sec: 25, cue: 'Lower back pressed into the floor, shoulders and legs just off it.' },
+    backhold:  { area: 'core', name: 'Back extension hold', muscles: 'Back extensors', sec: 20, cue: 'Face down, lift chest and arms a little off the floor and hold. Look at the floor.' },
+    suitcase:  { area: 'core', name: 'Suitcase carry', muscles: 'Lateral core, grip', side: true, sec: 30, load: true, cue: 'One heavy weight in one hand, walk tall without leaning. The trunk works as it does when holding the bow.' },
+    bridge:    { area: 'legs', name: 'Glute bridge', muscles: 'Glutes, hamstrings', reps: 12, cue: 'Push through the heels, pause at the top with the ribs down.' },
+    splitsquat:{ area: 'legs', name: 'Split squat', muscles: 'Legs, balance', side: true, load: true, cue: 'Long step, upright trunk, lower straight down and push up through the front foot.' },
+    calf:      { area: 'legs', name: 'Calf raise', muscles: 'Calves, ankle stability', reps: 15, cue: 'Slowly up, pause, slowly down. A steady ankle is part of a steady stance.' },
+    balance:   { area: 'legs', name: 'Single-leg stand, eyes closed', muscles: 'Balance, ankle and hip stability', side: true, sec: 30, cue: 'Stand tall on one leg and close your eyes. Stay near something to hold on to.' },
+    triceps:   { area: 'push', name: 'Triceps extension (band)', muscles: 'Triceps, bow arm', reps: 12, cue: 'Elbows still, stretch the arms fully and return slowly. A firm bow arm starts here.' },
+    wrist:     { area: 'push', name: 'Wrist curl and reverse curl', muscles: 'Forearms, grip', reps: 15, cue: 'Forearm on the thigh, light weight, the full range in both directions.' },
+    letdown:   { area: 'bow', name: 'Controlled let-downs (bow)', muscles: 'Draw muscles, control on the way back', reps: 6, cue: 'Arrow nocked, facing the bale: draw, settle for two seconds, then let down as slowly as you can.' },
+  });
+  /** The areas the exercise library is sorted by. */
+  const AREAS = { pull: 'Pulling and upper back', cuff: 'Shoulder care', core: 'Core', legs: 'Legs and balance', push: 'Pushing and arms', bow: 'Bow-specific', own: 'Own exercises' };
+  const AREA_OF = { row: 'pull', pulldown: 'pull', facepull: 'cuff', revfly: 'pull', extrot: 'cuff', plank: 'core', squat: 'legs', rdl: 'legs', pushup: 'push', ohp: 'push',
+    pallof: 'core', sideplank: 'core', banddraw: 'bow', slowdraw: 'bow', bowhold: 'bow', aimhold: 'bow', ytw: 'cuff', deadbug: 'core' };
+  for (const [id, e] of Object.entries(EX)) { e.id = id; e.area = e.area || AREA_OF[id]; }
+
   const WORKOUTS = {
     A: { id: 'A', title: 'Pull & shoulder blades', icon: 'dumbbell', minutes: 45, list: ['row', 'pulldown', 'facepull', 'revfly', 'extrot', 'plank'],
       focus: 'The back muscles that draw and hold the bow, plus rotator-cuff care.' },
@@ -250,30 +277,89 @@ const Plans = (() => {
     };
   }
 
-  function workout(id, scheme) {
-    const w = WORKOUTS[id];
-    return {
-      ...w, scheme,
-      exercises: w.list.map(exId => {
-        const e = EX[exId];
-        const sets = e.sets ? Math.max(2, Math.round(e.sets * scheme.sets / 3)) : scheme.sets;
-        return { exId, ...e, sets, reps: e.sec ? null : (e.load ? scheme.reps : e.reps), sec: e.sec || null };
-      }),
-    };
+  // ---- the archer's own choice of workouts and exercises (state.strengthPlan)
+  const strengthOf = state => (state && state.strengthPlan) || {};
+  /** An exercise by id: one of the library, or one of the archer's own. */
+  const exOf = (state, id) => EX[id] || (strengthOf(state).exercises || []).find(e => e.id === id) || null;
+  /** An entry of a workout list is an exercise id, or { ex, sets, n } with amounts of one's own. */
+  const entryOf = x => (typeof x === 'string' ? { ex: x } : { ...x });
+  /** Every workout by id: the standard ones with the archer's changes, then the archer's own. */
+  function workoutsOf(state) {
+    const sp = strengthOf(state), out = {};
+    for (const w of Object.values(WORKOUTS)) { const e = (sp.edits || {})[w.id]; out[w.id] = { ...w, list: (e ? e.list : w.list).map(entryOf), edited: !!e }; }
+    for (const w of sp.own || []) out[w.id] = { id: w.id, title: w.title || 'My workout', icon: 'dumbbell', focus: w.focus || '', list: (w.list || []).map(entryOf), own: true };
+    return out;
+  }
+  /** The workouts the plan takes in turn. */
+  function rotationOf(state) {
+    const all = workoutsOf(state);
+    const r = (strengthOf(state).rotation || []).filter(id => all[id] && all[id].list.some(x => exOf(state, x.ex)));
+    return r.length ? r : ['A', 'B', 'C'];
   }
 
-  function strengthItem(id, date, scheme, phase) {
-    const w = workout(id, scheme);
+  /** A workout with sets and repetitions worked out. Library exercises follow the scheme of the training phase unless the list fixes them. */
+  /** One entry of a workout list with its exercise, sets and amount worked out; null when the exercise no longer exists. */
+  function resolve(entry, scheme, state = Store.state) {
+    const x = entryOf(entry), e = exOf(state, x.ex);
+    if (!e) return null;
+    const lib = !!EX[x.ex];
+    const sets = x.sets || (!lib ? e.sets || 3 : e.sets ? Math.max(2, Math.round(e.sets * scheme.sets / 3)) : scheme.sets);
+    const n = x.n || (e.sec ? e.sec : lib && e.load ? scheme.reps : e.reps || 10);
+    return { exId: x.ex, ...e, sets, reps: e.sec ? null : n, sec: e.sec ? n : null, lib, fixed: !!(x.sets || x.n) };
+  }
+
+  function workout(id, scheme, state = Store.state) {
+    const w = workoutsOf(state)[id];
+    if (!w) return null;
+    const exercises = w.list.map(x => resolve(x, scheme, state)).filter(Boolean);
+    const secs = U.sum(exercises.map(e => e.sets * (e.sec ? e.sec + 40 : 75) * (e.side ? 1.6 : 1)));
+    return { ...w, scheme, exercises, minutes: w.own || w.edited ? Math.max(10, Math.round((secs / 60 + 5) / 5) * 5) : w.minutes };
+  }
+
+  function strengthItem(id, date, scheme, phase, state) {
+    const w = workout(id, scheme, state);
+    if (!w) return null;
     return { ref: `${date}:k`, date, kind: 'strength', type: id, title: w.title, icon: w.icon, focus: w.focus, minutes: w.minutes, phase, workout: w };
+  }
+
+  // ---- arrow volume that follows what is really shot
+  const GROW = 1.15;            // a normal week asks for this much more than the recent average
+  /** Arrows per week before `week` (at the latest: before the current week): the mean of up to four weeks with arrows out of the last eight. */
+  function capacity(state, week) {
+    const thisWeek = U.weekStart(U.today()), end = week && week < thisWeek ? week : thisWeek, first = U.addDays(end, -56), per = {};
+    for (const s of state.sessions) if (s.date >= first && s.date < end) { const w = U.weekStart(s.date); per[w] = (per[w] || 0) + Stats.arrowCount(s); }
+    const got = Object.keys(per).sort().reverse().map(w => per[w]).filter(n => n > 0).slice(0, 4);
+    return { weeks: got.length, perWeek: got.length ? Math.round(U.sum(got) / got.length) : 0 };
+  }
+  /** What a plain week of this phase asks for at a volume, with the shooting days of the plan. */
+  function plainWeek(state, round, phase, mult = 1) {
+    const n = (state.plan.shootDays || []).length;
+    if (!n) return 0;
+    const table = TEMPLATE[phase], types = table[Math.min(n, table.length) - 1];
+    return U.sum(Array.from({ length: n }, (_, i) => shootItem(types[Math.min(i, types.length - 1)], '', round, mult, phase).arrows));
+  }
+  /** The volume setting as a multiplier on the arrow counts, with what it rests on.
+      Automatic: a normal week asks for a little more than the recent weekly average, within sensible bounds;
+      the load, peak and easy weeks and the phases still go on top. Without recent arrows the plan starts light. */
+  function volumeOf(state, week, round, phase) {
+    const v = state.plan.volume, cap = capacity(state, week), plain = plainWeek(state, round, phase);
+    if (v !== 'auto') return { auto: false, mult: +v || 1, ...cap, plain };
+    if (!cap.weeks || !plain) return { auto: true, mult: 0.75, ...cap, plain, start: true };
+    // warm-ups and full rounds do not shrink with the volume, so the multiplier is searched for, not divided out
+    const want = cap.perWeek * GROW;
+    let lo = 0.3, hi = 2.5;
+    for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (plainWeek(state, round, phase, mid) < want) lo = mid; else hi = mid; }
+    return { auto: true, mult: (lo + hi) / 2, ...cap, plain };
   }
 
   /** Everything planned for the week starting on `week` (a Monday). */
   function weekPlan(week, state) {
-    const plan = state.plan, vol = plan.volume || 1;
+    const plan = state.plan;
     const phase = phaseOf(week, plan);
     const wave = ((weekIndex(week) % 4) + 4) % 4;
     const waved = phase === 'general' || phase === 'specific' || phase === 'build';
     const round = trainRound(week, state);
+    const volume = volumeOf(state, week, round, phase), vol = volume.mult;
     const t = target(week, plan);
     const end = U.addDays(week, 6);
     const events = eventsOf(plan);
@@ -325,25 +411,29 @@ const Plans = (() => {
       });
     }
 
-    const order = phase === 'precomp' ? ['A', 'C', 'B'] : ['A', 'B', 'C'];
+    // strength: the standard three in their order, or the archer's own choice of workouts taken in turn across the weeks
+    const rot = rotationOf(state), std = rot.join() === 'A,B,C', wi = weekIndex(week), perWeek = strengthDays.length;
+    const order = std && phase === 'precomp' ? ['A', 'C', 'B'] : rot;
     strengthDays.forEach((d, i) => {
-      const id = strengthDays.length === 1 ? order[weekIndex(week) % 3]
-        : strengthDays.length === 2 && i === 1 ? (weekIndex(week) % 2 ? order[2] : order[1])
+      const id = !std ? order[(((wi * perWeek + i) % order.length) + order.length) % order.length]
+        : perWeek === 1 ? order[((wi % 3) + 3) % 3]
+        : perWeek === 2 && i === 1 ? (wi % 2 ? order[2] : order[1])
         : order[i % 3];
-      items.push(strengthItem(id, U.addDays(week, d), scheme, phase));
+      const item = strengthItem(id, U.addDays(week, d), scheme, phase, state);
+      if (item) items.push(item);
     });
 
     // extra trainings: sessions added on top of the rhythm, on any day, time off included
     for (const x of plan.extras || []) {
       if (!x.date || x.date < week || x.date > end) continue;
-      const item = x.kind === 'strength' ? (WORKOUTS[x.type] ? strengthItem(x.type, x.date, scheme, phase) : null) : (SHOOT[x.type] ? shootItem(x.type, x.date, round, mult, phase) : null);
+      const item = x.kind === 'strength' ? strengthItem(x.type, x.date, scheme, phase, state) : (SHOOT[x.type] ? shootItem(x.type, x.date, round, mult, phase) : null);
       if (item) items.push({ ...item, ref: `${x.date}:x:${x.id}`, extra: x });
     }
 
     const rank = { event: 0, shoot: 1, strength: 2 };
     items.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : rank[a.kind] - rank[b.kind]);
     return {
-      week, phase, phaseInfo: PHASES[phase], wave: note, scheme, items, round, events: here,
+      week, phase, phaseInfo: PHASES[phase], wave: note, scheme, items, round, events: here, volume,
       away: awayOf(plan).filter(a => a.from <= end && a.to >= week), awayDays: WEEK.filter(d => off(d)).length,
       target: t, weeksToEvent: t ? weeksUntil(week, t.date) : null,
       targets: {
@@ -416,6 +506,6 @@ const Plans = (() => {
     return out;
   }
 
-  return { PHASES, PRIORITY, AWAY, AWAY_MODE, SHOOT, EX, WORKOUTS, SCHEME, weekPlan, doneBy, openRef, weekProgress, workout, phaseOf, eventsOf, eventRound, target,
+  return { PHASES, PRIORITY, AWAY, AWAY_MODE, SHOOT, EX, AREAS, WORKOUTS, SCHEME, exOf, workoutsOf, rotationOf, resolve, capacity, weekPlan, doneBy, openRef, weekProgress, workout, phaseOf, eventsOf, eventRound, target,
     awayOn, daysOff, suggestExtra, extraItem, awayEffect };
 })();

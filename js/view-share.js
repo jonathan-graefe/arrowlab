@@ -84,11 +84,11 @@ const ShareView = (() => {
 
   function coachCard(s, ok) {
     const c = s.coach, now = Share.status.coach;
-    if (!c) return section('Coach link', 'One permanent link that shows your coach your current training.',
+    if (!c) return section('My coach', 'One permanent link that shows your coach your current training.',
       h('p', { class: 'body-text' }, 'Your coach opens the link in any browser and sees your scores, statistics, sessions and plan, read-only and without an account. After every change the app sends a fresh encrypted copy.'),
       h('button', { class: 'btn primary block', type: 'button', disabled: !ok, onclick: () => scopeSheet(null) }, 'Create coach link'));
     const state = now && now.state === 'offline' ? 'Waiting for a connection' : now && now.state === 'error' ? Share.message(now.error) : !c.pushedAt ? 'Not sent yet' : `Up to date · ${when(c.pushedAt)}`;
-    return section('Coach link', 'Your coach sees your current training under one permanent link.',
+    return section('My coach', 'Your coach sees your current training under one permanent link.',
       UI.rows([['Status', state], ['Shared', scopeText(c.scope)],
         c.trimmed ? ['Left out', c.trimmed === 'old' ? 'Group pictures older than a year, to save space' : 'Group pictures, to save space'] : null]),
       h('div', { class: 'controls wrap' },
@@ -98,24 +98,45 @@ const ShareView = (() => {
         run(() => Share.coachStop(), () => { App.render(); UI.toast('Sharing stopped. The link no longer works.'); }), true), 'ghost block danger-text'));
   }
 
-  function athletesCard(s) {
-    if (!s.athletes.length) return null;
+  /** A sheet to paste a link into: to join a competition or a club, or to add an athlete. */
+  function pasteSheet(title, text) {
+    const input = UI.input({ type: 'text', placeholder: 'Paste the link here', 'aria-label': 'Link', autocomplete: 'off', autocapitalize: 'off', spellcheck: false });
+    const open_ = () => {
+      const r = Share.parse(input.value);
+      if (!r || !r.kind) { UI.toast('This is not an ArrowLab link.'); return; }
+      sh.close();
+      location.hash = `#/${r.kind}/${r.id}.${r.key}${r.join ? '.' + r.join : ''}`;
+    };
+    const paste = navigator.clipboard && navigator.clipboard.readText ? UI.btn('Paste', async () => {
+      try { input.value = (await navigator.clipboard.readText()).trim(); } catch (e) { UI.toast('Pasting did not work. Hold the field and choose Paste.'); }
+    }, 'ghost') : null;
+    const sh = UI.sheet({
+      title,
+      body: [h('p', { class: 'body-text' }, text), h('div', { class: 'controls' }, h('div', { class: 'grow' }, input), paste),
+        h('p', { class: 'field-hint' }, 'On Android a link tapped in a message opens in the installed app by itself. On the iPhone it opens in Safari: copy the link there and paste it here.')],
+      actions: [UI.btn('Open', open_, 'primary block')],
+    });
+  }
+  const actions = (...kids) => h('div', { class: 'controls wrap pad' }, kids);
+  const act = (label, fn, cls, off) => h('button', { class: 'btn grow ' + cls, type: 'button', disabled: !!off, onclick: fn }, label);
+
+  function athletesCard(s, ok) {
     return h('section', { class: 'card flush' },
-      h('div', { class: 'card-head pad' }, h('h3', null, 'Athletes'), h('p', { class: 'sub' }, 'Coach links you were given. Each one shows the current data when you open it.')),
+      h('div', { class: 'card-head pad' }, h('h3', null, 'My athletes'), h('p', { class: 'sub' }, 'For coaches: the training of the athletes who sent you their coach link')),
       [...s.athletes].sort((a, b) => (b.openedAt || 0) - (a.openedAt || 0)).map(a => h('div', { class: 'list-row timer-row' },
         h('button', { class: 'row-main', type: 'button', onclick: () => { location.hash = `#/coach/${a.id}.${a.key}`; } },
           h('span', { class: 'list-icon' }, Icon('user')),
           h('span', { class: 'grow' }, h('b', { translate: 'no' }, a.name || I18n.t('Athlete')), h('small', null, `Data from ${when(a.at)}`))),
-        h('button', { class: 'icon-btn flat', type: 'button', 'aria-label': 'Remove', onclick: () => UI.confirm('Remove this athlete?', 'The link is removed from this device. Nothing changes for the athlete.', 'Remove', () => { Share.athleteForget(a.id); App.render(); }) }, Icon('close')))));
+        h('button', { class: 'icon-btn flat', type: 'button', 'aria-label': 'Remove', onclick: () => UI.confirm('Remove this athlete?', 'The link is removed from this device. Nothing changes for the athlete.', 'Remove', () => { Share.athleteForget(a.id); App.render(); }) }, Icon('close')))),
+      s.athletes.length ? null : h('p', { class: 'muted pad-x' }, 'No athlete yet. Your athlete creates a coach link under Together → My coach and sends it to you.'),
+      actions(act('Add an athlete', () => pasteSheet('Add an athlete', 'Paste the coach link your athlete sent you. It always shows the current training, read-only.'), 'ghost', !ok)));
   }
 
   const dayText = d => U.fmtDate(d.day, { weekday: 'short', day: 'numeric', month: 'short' }) + (d.time ? `, ${d.time}` : '');
 
   function clubsCard(s, ok) {
     return h('section', { class: 'card flush' },
-      h('div', { class: 'card-head pad row-head' },
-        h('div', null, h('h3', null, 'Clubs'), h('p', { class: 'sub' }, 'Shared dates and announcements')),
-        h('button', { class: 'btn ghost small', type: 'button', disabled: !ok, onclick: clubCreateSheet }, '+ New club')),
+      h('div', { class: 'card-head pad' }, h('h3', null, 'Clubs'), h('p', { class: 'sub' }, 'Training times, competition dates and announcements for the whole group')),
       s.clubs.map(c => {
         const next = Share.clubDates(c)[0], news = Share.clubNews(c);
         return h('a', { class: 'list-row', href: '#/club/' + c.id },
@@ -123,7 +144,9 @@ const ShareView = (() => {
           h('span', { class: 'grow' }, h('b', { translate: 'no' }, c.name), h('small', null, c.gone ? 'No longer exists' : next ? h('span', null, h('span', { translate: 'no' }, next.title), ` · ${dayText(next)}`) : 'No dates yet')),
           news ? h('span', { class: 'news-dot', title: 'New' }) : null, Icon('next'));
       }),
-      s.clubs.length ? null : h('p', { class: 'muted pad-x' }, 'To join a club, open the invitation link a member sent you.'));
+      s.clubs.length ? null : h('p', { class: 'muted pad-x' }, 'No club yet. Create one and send the invitation to the others, or join with the invitation a member sent you.'),
+      actions(act('New club', clubCreateSheet, s.clubs.length ? 'ghost' : 'primary', !ok),
+        act('Join with a link', () => pasteSheet('Join a club', 'Paste the invitation link a member of the club sent you.'), 'ghost', !ok)));
   }
 
   const roundOf = c => Rounds.ROUNDS[c.roundId] || null;
@@ -131,35 +154,24 @@ const ShareView = (() => {
 
   function compsCard(s, ok) {
     return h('section', { class: 'card flush' },
-      h('div', { class: 'card-head pad row-head' },
-        h('div', null, h('h3', null, 'Competitions'), h('p', { class: 'sub' }, 'Score together, with a live ranking')),
-        h('button', { class: 'btn ghost small', type: 'button', disabled: !ok, onclick: compCreateSheet }, '+ New')),
+      h('div', { class: 'card-head pad' }, h('h3', null, 'Competitions'), h('p', { class: 'sub' }, 'Everyone scores on their own phone, and the ranking follows live')),
       [...s.comps].sort((a, b) => String(b.date).localeCompare(String(a.date))).map(c => h('a', { class: 'list-row', href: '#/comp/' + c.id },
         h('span', { class: 'list-icon' }, Icon('trophy')),
         h('span', { class: 'grow' }, h('b', { translate: 'no' }, c.name || '–'), h('small', null, compSub(c))),
         h('span', { class: 'list-value' }, h('small', null, c.gone ? (Share.compSaved(c) ? 'saved results' : 'deleted') : c.closed ? 'closed' : c.joined ? 'taking part' : c.admin ? 'organiser' : 'watching')), Icon('next'))),
-      s.comps.length ? null : h('p', { class: 'muted pad-x' }, 'To take part in a competition, open the link the organiser sent you.'));
-  }
-
-  function openCard() {
-    const input = UI.input({ type: 'text', placeholder: 'Paste a link', 'aria-label': 'Link', autocomplete: 'off', autocapitalize: 'off', spellcheck: false });
-    const open_ = () => {
-      const r = Share.parse(input.value);
-      if (!r || !r.kind) { UI.toast('This is not an ArrowLab link.'); return; }
-      location.hash = `#/${r.kind}/${r.id}.${r.key}${r.join ? '.' + r.join : ''}`;
-    };
-    return section('Open a link', 'For a coach link, a club invitation or a competition that did not open in the app by itself.',
-      h('div', { class: 'controls' }, h('div', { class: 'grow' }, input), UI.btn('Open', open_, 'ghost')));
+      s.comps.length ? null : h('p', { class: 'muted pad-x' }, 'No competition yet. Create one and send the link to the others, or join with the link the organiser sent you.'),
+      actions(act('New competition', compCreateSheet, s.comps.length ? 'ghost' : 'primary', !ok),
+        act('Join with a link', () => pasteSheet('Join a competition', 'Paste the link of the competition. You can take part or just follow the ranking.'), 'ghost', !ok)));
   }
 
   function hub() {
     Share.unfollow();
     const s = own().share, ok = Share.ready();
     return h('div', { class: 'page' },
-      UI.backHeader('Sharing', 'Coach, club and competitions', null, '#/me'),
+      UI.header('Together', 'Competitions, clubs, coach and athletes', UI.profileLink()),
       offNote(),
-      coachCard(s, ok), athletesCard(s), clubsCard(s, ok), compsCard(s, ok), ok ? openCard() : null,
-      section('How sharing works', null,
+      compsCard(s, ok), clubsCard(s, ok), coachCard(s, ok), athletesCard(s, ok),
+      h('details', { class: 'card how' }, h('summary', null, 'How sharing works'),
         h('p', { class: 'body-text' }, 'Whatever you share is encrypted on your phone before it is sent. The key is part of the link, so only people who have the link can read it. The storage service cannot.'),
         h('p', { class: 'body-text' }, 'There are no accounts. Whoever has a link can open it, so pass links on only to people you trust. Clubs are kept as long as they are used; a competition stays online for 60 days.')));
   }
@@ -505,7 +517,7 @@ const ShareView = (() => {
     const labels = inner ? ['10', '9'] : ['10+X', 'X'], of = round ? Rounds.arrowsIn(round) : 0;
     const cls = Share.classes(B), pick = cls.some(k => k.key === shownClass[id]) ? shownClass[id] : '';
     const rows = Share.ranking(B, pick), all = Object.keys(B.rows || {}).length;
-    const mine = c.joined ? c.rows[c.slot] : null, scoring = st.active && st.active.comp === id, linked = st.sessions.some(s => s.comp === id);
+    const mine = c.joined ? c.rows[c.slot] : null, scoring = ScoreView.openRounds(st).find(a => a.comp === id), linked = st.sessions.some(s => s.comp === id);
 
     const keep = async e => {
       const b = e && e.currentTarget;
@@ -535,7 +547,7 @@ const ShareView = (() => {
     const entryCard = fixed ? null : c.joined ? section('Your entry', null,
       UI.rows([['Archer', h('span', { translate: 'no' }, [c.who.name, c.who.division].filter(Boolean).join(' · '))],
         ['Status', !mine || !mine.n ? 'Not started' : scoring ? `Shooting · ${mine.n} of ${of} arrows` : 'Finished', mine && mine.n ? String(mine.total) : null]]),
-      scoring ? UI.btn('Continue scoring', () => { location.hash = '#/score'; }, 'primary block')
+      scoring ? UI.btn('Continue scoring', () => ScoreView.resume(scoring.id), 'primary block')
         : c.closed ? null
         : linked ? null
         : [UI.btn('Start scoring', () => ScoreView.begin({ roundId: c.roundId, competition: true, comp: id }), 'primary block'),
@@ -584,15 +596,6 @@ const ShareView = (() => {
 
   // ---------------------------------------------------------------- pieces for other screens
 
-  /** Me tab: what is shared, and the way into the hub. */
-  function meCard() {
-    const s = own().share;
-    return h('section', { class: 'card' },
-      h('div', { class: 'card-head' }, h('h3', null, 'Sharing'), h('p', { class: 'sub' }, 'A link for your coach, dates and news of your club, competitions with a live ranking')),
-      UI.rows([['Coach link', s.coach ? 'on' : 'off'], ['Clubs', String(s.clubs.length)], ['Competitions', String(s.comps.length)], s.athletes.length ? ['Athletes', String(s.athletes.length)] : null]),
-      UI.btn('Open sharing', () => { location.hash = '#/share'; }, 'primary block'));
-  }
-
   /** Home: the next club dates, news, and competitions around today. Nothing when there is nothing. */
   function homeCard() {
     const s = own().share, today = U.today();
@@ -618,5 +621,5 @@ const ShareView = (() => {
 
   function open(name, arg) { return name === 'coach' ? coachPage(arg) : name === 'club' ? clubPage(arg) : compPage(arg); }
 
-  return { hub, open, bar, meCard, homeCard };
+  return { hub, open, bar, homeCard };
 })();

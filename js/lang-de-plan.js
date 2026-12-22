@@ -1,5 +1,5 @@
 'use strict';
-/* German texts, part 2: rounds, training plan, strength, rewards and timer. */
+/* German texts, part 2: rounds, training plan, strength and timer. */
 I18n.register('de', {
   // ---- rounds and faces
   '80 cm 6-ring': '80 cm 6-Ring', '6-ring (5–X)': '6-Ring (5–X)', '40 cm spot': '40-cm-Spot', '60 cm spot': '60-cm-Spot', '40 cm Vegas': '40 cm Vegas',

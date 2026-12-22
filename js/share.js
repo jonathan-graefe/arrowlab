@@ -155,7 +155,7 @@ const Share = (() => {
       createdAt: st.createdAt, profile: p, sessions, plan,
       strength: scope.strength ? st.strength.map(g => bare(g, ['notes', 'rpe', 'feel'])) : [],
       gear: scope.gear ? st.gear : undefined,
-      done: scope.plan ? st.done : {}, planWeeks: st.planWeeks, badgeDates: st.badgeDates, seenBadges: st.seenBadges,
+      done: scope.plan ? st.done : {}, daily: scope.plan ? st.daily : {}, strengthPlan: scope.plan ? st.strengthPlan : undefined,
     };
   }
   const hash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + '.' + str.length; };
@@ -411,7 +411,7 @@ const Share = (() => {
 
   /** My line on the board as it stands: from the round I am shooting, else from the saved one. */
   function compEntry(c, st) {
-    const live = st.active && st.active.comp === c.id ? st.active : null;
+    const live = [st.active, ...(st.paused || [])].find(a => a && a.comp === c.id) || null;
     const s = live || [...st.sessions].reverse().find(x => x.comp === c.id);
     const base = { v: 1, name: c.who.name, club: c.who.club || '', division: c.who.division || '' };
     if (!s) return { ...base, n: 0, total: 0, a: 0, b: 0, ends: [], rows: [], done: false };
@@ -460,7 +460,7 @@ const Share = (() => {
     const c = compOf(id);
     if (c.joined) { try { await call('DELETE', `/r/${c.id}/s/${c.slot}`, { token: c.token }); } catch (e) { if (e.code !== 'gone') throw e; } }
     put(s => { const x = s.comps.find(y => y.id === id); if (x) { const rows = { ...x.rows }; delete rows[x.slot]; Object.assign(x, { rows, joined: false, slot: null, token: null, pushed: null }); } });
-    Store.own(s => { s.sessions.forEach(x => { if (x.comp === id) delete x.comp; }); if (s.active && s.active.comp === id) delete s.active.comp; }, true);
+    Store.own(s => { s.sessions.forEach(x => { if (x.comp === id) delete x.comp; }); for (const a of [s.active, ...(s.paused || [])]) if (a && a.comp === id) delete a.comp; }, true);
   }
   async function compDelete(id) {
     const c = compOf(id);

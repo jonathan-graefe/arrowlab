@@ -17,7 +17,7 @@ const PlanView = (() => {
     return h('button', { class: 'plan-item' + (item.extra ? ' extra' : '') + (s.done ? ' done' : s.today ? ' today' : s.missed ? ' missed' : ''), type: 'button', onclick: () => itemSheet(item) },
       h('span', { class: 'list-icon' }, UI.icon(item.icon)),
       h('span', { class: 'grow' }, h('b', null, item.title), h('small', null, item.extra ? `${meta} · extra` : meta)),
-      h('span', { class: 'status' }, s.done ? 'Done' : s.today ? 'Today' : s.missed ? 'Open' : ''));
+      h('span', { class: 'status' }, s.done ? 'Done' : s.today ? 'Today' : s.missed ? I18n.c('Open', 'status') : ''));
   }
 
   function itemSheet(item) {
@@ -39,7 +39,7 @@ const PlanView = (() => {
       } else {
         actions.push(UI.btn('Log as done', closeThen(() => ScoreView.logPractice({ planRef: item.ref, title: item.title, arrows: item.arrows, minutes: item.minutes, date: item.date, type: item.type })), 'primary grow'));
       }
-      actions.push(UI.btn('Tick off', closeThen(() => { Store.update(x => { x.done[item.ref] = true; }); Rewards.sync(); App.render(); }), 'ghost'));
+      actions.push(UI.btn('Tick off', closeThen(() => { Store.update(x => { x.done[item.ref] = true; }); App.render(); }), 'ghost'));
     }
 
     const body = [h('p', { class: 'lead' }, item.focus)];
@@ -74,6 +74,9 @@ const PlanView = (() => {
 
   function settings() {
     const p = { ...Store.state.plan, shootDays: [...Store.state.plan.shootDays], strengthDays: [...Store.state.plan.strengthDays] };
+    const cap = Plans.capacity(Store.state), volText = h('p', { class: 'field-hint' });
+    const drawVol = () => volText.replaceChildren(...volumeHint(p.volume, cap));
+    drawVol();
     const dayPicker = key => {
       const el = h('div', { class: 'days' });
       const draw = () => el.replaceChildren(...U.DAYS.map((d, i) => h('button', {
@@ -90,10 +93,54 @@ const PlanView = (() => {
         h('p', { class: 'field-hint' }, 'Used while no main competition is close. From ten weeks before a main (A) competition the plan trains for that competition’s round. Competitions are entered in the calendar on the plan page.'),
         UI.field('Shooting days', dayPicker('shootDays')),
         UI.field('Strength days', dayPicker('strengthDays'), 'Strength on a shooting day goes after shooting.'),
-        UI.field('Arrow volume', UI.seg([{ value: 0.75, label: 'Light' }, { value: 1, label: 'Normal' }, { value: 1.25, label: 'High' }], p.volume, v => p.volume = v)),
+        UI.field('Arrow volume', UI.seg(VOLUMES, p.volume, v => { p.volume = v; drawVol(); }, 'wrap2')),
+        volText,
+        h('a', { class: 'btn ghost block', href: '#/strength', onclick: () => sh.close() }, 'Strength workouts and exercises'),
       ],
       actions: [UI.btn('Save plan', () => { Store.update(st => { st.plan = p; }); sh.close(); App.render(); }, 'primary block')],
     });
+  }
+
+  // ---------------------------------------------------------------- arrow volume
+
+  const VOLUMES = [{ value: 'auto', label: 'Automatic' }, { value: 0.75, label: 'Light' }, { value: 1, label: 'Normal' }, { value: 1.25, label: 'High' }];
+  const volumeName = v => (VOLUMES.find(o => o.value === v) || { label: v < 1 ? 'Light' : v > 1 ? 'High' : 'Normal' }).label;
+  const lately = cap => (cap.weeks ? `Lately you shot about ${U.fmt(cap.perWeek)} arrows a week.` : 'No arrows were logged in the last weeks.');
+  /** What a volume setting means, in sentences. */
+  function volumeHint(v, cap) {
+    const text = v === 'auto'
+      ? ['The plan follows what you really shoot. A normal week asks for about 15 % more than your recent weekly average; load weeks, the peak week and the easy week go on top, and the weeks before a competition get lighter.',
+        cap.weeks ? lately(cap) : 'No arrows were logged in the last weeks, so the plan starts light and grows with you.']
+      : [v < 1 ? 'A fixed, lighter volume: three quarters of the standard plan.' : v > 1 ? 'A fixed, higher volume: a quarter more than the standard plan.' : 'The standard plan, whatever you shot before.', lately(cap)];
+    return text.flatMap(t => [h('span', null, t), ' ']);
+  }
+
+  function volumeSheet() {
+    const cap = Plans.capacity(Store.state);
+    let v = Store.state.plan.volume;
+    const hint = h('p', { class: 'note' });
+    const draw = () => hint.replaceChildren(...volumeHint(v, cap));
+    draw();
+    const sh = UI.sheet({
+      title: 'Arrow volume',
+      body: [UI.seg(VOLUMES, v, x => { v = x; draw(); }, 'wrap2'), hint],
+      actions: [UI.btn('Save', () => { Store.update(st => { st.plan.volume = v; }); sh.close(); App.render(); }, 'primary block')],
+    });
+  }
+
+  /** Under the numbers of the week: where the arrow count comes from, and whether it fits what is really shot. */
+  function volumeRow(wp) {
+    const v = wp.volume, normal = Math.round(v.plain * v.mult / 10) * 10;
+    const off = !v.auto && v.weeks >= 2 && normal > 0 && Math.abs(normal - v.perWeek) / v.perWeek > 0.3;
+    return [
+      h('button', { class: 'volume-row', type: 'button', onclick: volumeSheet },
+        h('span', { class: 'grow' }, h('b', null, 'Arrow volume'),
+          h('small', null, v.auto && v.start ? 'Automatic · starting light, no recent arrows logged' : v.weeks ? `${volumeName(Store.state.plan.volume)} · lately about ${U.fmt(v.perWeek)} arrows a week` : volumeName(Store.state.plan.volume))),
+        Icon('next')),
+      off && !Store.viewing ? h('p', { class: 'note' },
+        h('span', null, `The plan asks for about ${U.fmt(normal)} arrows in a normal week. Lately you shot about ${U.fmt(v.perWeek)}.`),
+        UI.btn('Fit the plan to my level', () => { Store.update(st => { st.plan.volume = 'auto'; }); App.render(); UI.toast('The arrow volume now follows what you shoot.'); }, 'ghost small')) : null,
+    ];
   }
 
   // ---------------------------------------------------------------- competition calendar
@@ -115,7 +162,7 @@ const PlanView = (() => {
       if (!form.date) { UI.toast('Pick the date of the competition.'); return; }
       form.name = form.name.trim() || 'Competition';
       Store.update(x => { const i = x.plan.events.findIndex(e => e.id === form.id); if (i >= 0) x.plan.events[i] = form; else x.plan.events.push(form); });
-      sh.close(); Rewards.sync(); App.render();
+      sh.close(); App.render();
     };
     const sh = UI.sheet({
       title: isNew ? 'Add competition' : 'Edit competition',
@@ -164,7 +211,7 @@ const PlanView = (() => {
       const entry = { ...span(), note: (form.note || '').trim() };
       if (U.dayDiff(entry.from, entry.to) > 180) { UI.toast('Time off can be at most 180 days long.'); return; }
       Store.update(x => { const i = x.plan.away.findIndex(y => y.id === entry.id); if (i >= 0) x.plan.away[i] = entry; else x.plan.away.push(entry); });
-      sh.close(); Rewards.sync(); App.render();
+      sh.close(); App.render();
     };
     const sh = UI.sheet({
       title: isNew ? 'Add time off' : 'Edit time off',
@@ -179,7 +226,7 @@ const PlanView = (() => {
         effect,
       ],
       actions: [
-        isNew ? null : UI.btn('Delete', () => { sh.close(); Store.update(x => { x.plan.away = x.plan.away.filter(y => y.id !== form.id); }); Rewards.sync(); App.render(); }, 'ghost danger-text'),
+        isNew ? null : UI.btn('Delete', () => { sh.close(); Store.update(x => { x.plan.away = x.plan.away.filter(y => y.id !== form.id); }); App.render(); }, 'ghost danger-text'),
         UI.btn(isNew ? 'Add to calendar' : 'Save', save, 'primary grow'),
       ].filter(Boolean),
     });
@@ -201,7 +248,7 @@ const PlanView = (() => {
       const indoor = Plans.weekPlan(U.weekStart(form.date || U.today()), st).round.env === 'indoor';
       if (form.kind === 'shoot' && form.type === 'far' && indoor) form.type = 'volume';
       const shoot = Object.entries(Plans.SHOOT).filter(([k]) => !(k === 'far' && indoor)).map(([k, d]) => ({ value: 's:' + k, label: d.title }));
-      const strength = Object.values(Plans.WORKOUTS).map(w => ({ value: 'k:' + w.id, label: w.title }));
+      const strength = Object.values(Plans.workoutsOf(st)).map(w => ({ value: 'k:' + w.id, label: w.title }));
       pick.replaceChildren(UI.field('Session', UI.select([{ group: 'Shooting', options: shoot }, { group: 'Strength', options: strength }], (form.kind === 'strength' ? 'k:' : 's:') + form.type,
         v => { form.kind = v[0] === 'k' ? 'strength' : 'shoot'; form.type = v.slice(2); drawPreview(); })));
       drawPreview();
@@ -210,7 +257,7 @@ const PlanView = (() => {
       if (!form.date) { UI.toast('Pick the day.'); return; }
       const entry = { ...form, note: (form.note || '').trim() };
       Store.update(y => { const i = y.plan.extras.findIndex(z => z.id === entry.id); if (i >= 0) y.plan.extras[i] = entry; else y.plan.extras.push(entry); });
-      sh.close(); Rewards.sync(); App.render();
+      sh.close(); App.render();
     };
     const sh = UI.sheet({
       title: isNew ? 'Add extra training' : 'Edit extra training',
@@ -221,7 +268,7 @@ const PlanView = (() => {
         h('p', { class: 'field-hint' }, 'An extra training counts for the week once it is done. Left open, it does not hold the week back.'),
       ],
       actions: [
-        isNew ? null : UI.btn('Delete', () => { sh.close(); Store.update(y => { y.plan.extras = y.plan.extras.filter(z => z.id !== form.id); }); Rewards.sync(); App.render(); }, 'ghost danger-text'),
+        isNew ? null : UI.btn('Delete', () => { sh.close(); Store.update(y => { y.plan.extras = y.plan.extras.filter(z => z.id !== form.id); }); App.render(); }, 'ghost danger-text'),
         UI.btn(isNew ? 'Add to plan' : 'Save', save, 'primary grow'),
       ].filter(Boolean),
     });
@@ -349,9 +396,13 @@ const PlanView = (() => {
           UI.tile('Arrows', `${U.fmt(p.arrows)} / ${U.fmt(p.targets.arrows)}`),
           UI.tile('Sessions', `${p.done} / ${p.planned}`),
           UI.tile('Strength', wp.scheme.name, wp.scheme.text, 'small-value')),
-        UI.progress(p.done, p.planned)),
+        UI.progress(p.done, p.planned),
+        volumeRow(wp)),
       h('section', { class: 'card flush plan-week' }, days,
         h('div', { class: 'plan-week-foot' }, UI.btn('+ Extra training', () => extraSheet(null, addDate), 'ghost small'), UI.btn('+ Time off', () => awaySheet(null, addDate), 'ghost small'))),
+      h('section', { class: 'card flush' }, h('a', { class: 'list-row', href: '#/strength' },
+        h('span', { class: 'list-icon' }, Icon('dumbbell')),
+        h('span', { class: 'grow' }, h('b', null, 'Strength workouts'), h('small', null, 'Choose the exercises, build your own workouts')), Icon('next'))),
       calendarCard(st),
       outlookCard(st, thisWeek));
   }
@@ -379,8 +430,8 @@ const PlanView = (() => {
       def = item.workout; planRef = ref;
       if (date > U.today()) date = U.today();
     } else {
-      if (!Plans.WORKOUTS[ref]) return null;
-      def = Plans.workout(ref, Plans.weekPlan(U.weekStart(date), st).scheme);
+      def = Plans.workout(ref, Plans.weekPlan(U.weekStart(date), st).scheme, st);
+      if (!def || !def.exercises.length) return null;
     }
     const w = {
       ref, planRef, workoutId: def.id, title: def.title, date, startedAt: Date.now(), scheme: def.scheme.name,
@@ -422,7 +473,7 @@ const PlanView = (() => {
         h('button', { class: 'btn ghost small', type: 'button', onclick: () => { touch(x => { const sets = x.entries[ei].sets; sets.push({ ...sets[sets.length - 1], done: false }); }); draw(); count(); } }, '+ Add set'));
       draw();
       return h('section', { class: 'card' },
-        h('div', { class: 'card-head' }, h('h3', null, e.name), h('p', { class: 'sub' }, `${e.target} · ${e.muscles}`)),
+        h('div', { class: 'card-head' }, h('h3', null, e.name), h('p', { class: 'sub' }, [e.target, e.muscles].filter(Boolean).join(' · '))),
         h('p', { class: 'cue' }, e.cue), list);
     };
 
@@ -438,7 +489,6 @@ const PlanView = (() => {
           UI.field('Notes', h('textarea', { class: 'input', rows: 2, oninput: e => form.notes = e.target.value })),
         ],
         actions: [UI.btn('Save workout', () => {
-          const before = Rewards.xp(Store.state).total;
           Store.update(st => {
             const x = st.workout;
             st.strength.push({ id: U.uid(), date: x.date, workoutId: x.workoutId, title: x.title, scheme: x.scheme, durationMin: form.durationMin, rpe: form.rpe,
@@ -447,7 +497,7 @@ const PlanView = (() => {
             st.workout = null;
           });
           sh.close();
-          UI.celebrate(Rewards.sync(), Rewards.xp(Store.state).total - before);
+          UI.toast('Workout saved.');
           location.hash = '#/plan';
         }, 'primary block')],
       });
@@ -485,10 +535,11 @@ const PlanView = (() => {
   function freeWorkoutSheet() {
     const sh = UI.sheet({
       title: 'Start a strength workout',
-      body: Object.values(Plans.WORKOUTS).map(w => h('button', { class: 'plan-item', type: 'button', onclick: () => { sh.close(); location.hash = '#/workout/' + w.id; } },
-        h('span', { class: 'list-icon' }, UI.icon(w.icon)), h('span', { class: 'grow' }, h('b', null, w.title), h('small', null, w.focus)))),
+      body: [Object.values(Plans.workoutsOf(Store.state)).filter(w => w.list.length).map(w => h('button', { class: 'plan-item', type: 'button', onclick: () => { sh.close(); location.hash = '#/workout/' + w.id; } },
+        h('span', { class: 'list-icon' }, UI.icon(w.icon)), h('span', { class: 'grow' }, h('b', null, w.title), h('small', null, w.focus || `${w.list.length} exercises`)))),
+        h('a', { class: 'btn ghost block', href: '#/strength', onclick: () => sh.close() }, 'Change workouts and exercises')],
     });
   }
 
-  return { view, workoutView, strengthSheet, freeWorkoutSheet, itemSheet, itemRow, settings, eventSheet, awaySheet, extraSheet, addSheet, awayChip, inDays };
+  return { view, workoutView, strengthSheet, freeWorkoutSheet, targetText, itemSheet, itemRow, settings, eventSheet, awaySheet, extraSheet, addSheet, awayChip, inDays };
 })();

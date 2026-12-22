@@ -27,22 +27,25 @@ const Store = (() => {
       extras: [],                 // extra trainings on top of the rhythm: { id, date, kind: 'shoot' | 'strength', type, note }
       shootDays: [1, 3, 5, 6],    // 0 = Monday
       strengthDays: [0, 2],
-      volume: 1,                  // multiplier on arrow counts
+      volume: 'auto',             // arrow counts: 'auto' follows what is really shot, a number is a fixed multiplier
     },
     timers: { own: [], sound: true, vibrate: true, warnBeep: false, countdown: false, scoring: null, perArrow: 40 },   // own timer programmes and signal settings
     sessions: [],                 // scored and unscored shooting sessions
     strength: [],                 // strength / conditioning logs
     done: {},                     // planRef -> true for items ticked off without a log
-    active: null,                 // scoring session in progress
+    active: null,                 // the round that is being scored on screen
+    paused: [],                   // other rounds that were started and are not finished yet
     workout: null,                // strength workout in progress
-    seenBadges: [],
-    badgeDates: {},               // badge id -> date earned
-    planWeeks: {},                // week start -> true once every planned session was done
+    daily: {},                    // task of the day: date -> { id, done, skip }
+    strengthPlan: strengthDefaults(),   // changed and own strength workouts, own exercises (see js/plans.js)
     share: shareDefaults(),       // links to a coach, clubs and competitions (see js/share.js)
   });
 
   /** coach: my own coach link. athletes: coach links I was given. clubs, comps: rooms I created, joined or watch. */
   function shareDefaults() { return { coach: null, athletes: [], clubs: [], comps: [] }; }
+
+  /** edits: standard workouts with a changed list. own: workouts of one's own. exercises: own exercises. rotation: the workouts the plan takes in turn. */
+  function strengthDefaults() { return { edits: {}, own: [], exercises: [], rotation: null }; }
 
   /** Starting equipment: one bow and an arrow set each for outdoors and indoors. `old` = profile of a backup made before equipment existed. */
   function gearDefaults(old) {
@@ -87,6 +90,11 @@ const Store = (() => {
     delete out.plan.eventName; delete out.plan.eventDate;                                             // the single "next competition" became the calendar
     out.share = { ...shareDefaults(), ...(data.share || {}) };
     for (const k of ['athletes', 'clubs', 'comps']) if (!Array.isArray(out.share[k])) out.share[k] = [];
+    for (const k of ['seenBadges', 'badgeDates', 'planWeeks']) delete out[k];                          // the reward system is gone
+    if (!Array.isArray(out.paused)) out.paused = [];
+    if (!out.daily || typeof out.daily !== 'object') out.daily = {};
+    const sp = { ...strengthDefaults(), ...(data.strengthPlan || {}) };
+    out.strengthPlan = { edits: sp.edits || {}, own: Array.isArray(sp.own) ? sp.own : [], exercises: Array.isArray(sp.exercises) ? sp.exercises : [], rotation: Array.isArray(sp.rotation) ? sp.rotation : null };
     return out;
   }
 
@@ -120,7 +128,7 @@ const Store = (() => {
   function view(data, info) {
     const mine = own || state, theirs = migrate(data);
     for (const k of ['lang', 'theme', 'entryMode']) theirs.profile[k] = mine.profile[k];
-    theirs.active = null; theirs.workout = null; theirs.share = shareDefaults();
+    theirs.active = null; theirs.paused = []; theirs.workout = null; theirs.share = shareDefaults();
     shown = JSON.stringify(theirs);
     own = mine; state = theirs; viewing = info;
   }

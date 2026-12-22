@@ -3,7 +3,7 @@
    Keys are the English texts used in the code; see i18n.js for {n} and {s}. */
 I18n.register('de', {
   // ---- navigation and common words
-  'nav.home': 'Start', 'nav.plan': 'Plan', 'nav.score': 'Schießen', 'nav.stats': 'Statistik', 'nav.me': 'Profil',
+  'nav.home': 'Start', 'nav.plan': 'Plan', 'nav.score': 'Schießen', 'nav.stats': 'Statistik', 'nav.me': 'Profil', 'nav.share': 'Gemeinsam',
   'Main': 'Hauptnavigation',
   'English': 'English', 'Deutsch': 'Deutsch', 'ArrowLab': 'ArrowLab', 'Lancaster': 'Lancaster', 'Laser': 'Laser',
   'Close': 'Schließen', 'Cancel': 'Abbrechen', 'Back': 'Zurück', 'Save': 'Speichern', 'Delete': 'Löschen', 'Edit': 'Bearbeiten',
