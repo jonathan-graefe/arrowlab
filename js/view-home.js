@@ -73,9 +73,7 @@ const HomeView = (() => {
           UI.btn('Set up profile', () => { location.hash = '#/me'; }, 'ghost'))) : null,
 
       h('section', { class: 'card flush' },
-        h('div', { class: 'card-head pad row-head' },
-          h('div', null, h('h3', null, 'Today'), h('p', { class: 'sub' }, `${week.phaseInfo.name}${week.wave ? ' · ' + week.wave : ''}`)),
-          Store.viewing ? null : h('a', { class: 'icon-btn flat', href: '#/timer', 'aria-label': 'Timer' }, Icon('timer'))),
+        h('div', { class: 'card-head pad' }, h('h3', null, 'Today'), h('p', { class: 'sub' }, `${week.phaseInfo.name}${week.wave ? ' · ' + week.wave : ''}`)),
         away ? h('div', { class: 'pad-x' }, PlanView.awayChip(away)) : null,
         todays.length ? todays.map(i => PlanView.itemRow(i, st))
           : h('div', { class: 'plan-rest pad' }, away ? null : 'Rest day. ', upcoming ? `Next: ${upcoming.title} on ${U.DAYS_LONG[U.weekday(upcoming.date)]}.` : ''),
@@ -84,7 +82,8 @@ const HomeView = (() => {
         Store.viewing ? null : h('div', { class: 'home-actions pad' },
           UI.btn('Score a round', () => ScoreView.begin(), 'primary'),
           UI.btn('Log arrows', () => ScoreView.logPractice(), 'ghost'),
-          UI.btn('Workout', () => PlanView.freeWorkoutSheet(), 'ghost'))),
+          UI.btn('Workout', () => PlanView.freeWorkoutSheet(), 'ghost'),
+          h('a', { class: 'btn ghost with-icon', href: '#/timer' }, Icon('timer'), 'Timer'))),
 
       taskCard(st),
 

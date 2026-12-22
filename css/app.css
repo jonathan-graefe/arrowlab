@@ -567,7 +567,6 @@ h2, h3 { font-weight: 600; letter-spacing: -.005em; }
 .link { color: var(--accent); font-weight: 600; font-size: 13px; }
 .home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .home-actions .btn { min-width: 0; white-space: normal; line-height: 1.2; padding-left: 8px; padding-right: 8px; }
-.home-actions .btn.primary { grid-column: 1 / -1; }
 .note-line { margin: -4px 4px 0; }
 /* longer words in other languages: break rather than clip */
 .tile-label, .field-label, .seg-btn, .btn { hyphens: auto; overflow-wrap: anywhere; }
